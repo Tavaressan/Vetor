@@ -68,6 +68,6 @@ Deno.test("A3: the Vetor capability boundary contains no dedicated Three.js adap
   const profileModule = await Deno.readTextFile(
     new URL("../lib/capabilities/tools/mod.ts", import.meta.url),
   );
-  assert(!/export\\s+(?:class|function)\\s+\\w*Registry/.test(profileModule));
-  assert(!/export\\s+(?:function|const)\\s+register\\w*/.test(profileModule));
+  assert(!/export\s+(?:class|function)\s+\w*Registry/.test(profileModule));
+  assert(!/export\s+(?:function|const)\s+register\w*/.test(profileModule));
 });
