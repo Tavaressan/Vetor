@@ -520,6 +520,8 @@ does not read or write configuration and does not touch the executor registry or
 
 - Evaluate direct Python/CLI automation against the Blender MCP path.
 - Implement only the adapter surface justified by the pilot.
+- **Outcome of the evaluation (#675):** keep the CLI/Python path; defer the MCP adapter (#676 not
+  planned). MCP stays an optional path that users configure natively in their harness.
 - Preserve harness-native configuration and permissions.
 - Add adapter contract tests and failure handling.
 
@@ -600,10 +602,10 @@ presumed and are resolved by the issue named, or by a later decision.
 |---|---|---|
 | 1 | Should capability descriptors extend ADR-002's types, or should tool metadata be a separate structure referencing them? | **Decided:** separate `ToolDescriptor`/`ToolObservation` built from A1 primitives (§5.2–5.3); `HarnessDescriptor` and `CAPABILITY_NAMES` unchanged. |
 | 2 | Which discovery checks can be shared across operating systems without false positives? | **Partly decided:** PATH resolution without spawn and an opt-in `--version` probe with timeout (§5.4). Searching default install locations outside PATH (macOS app bundle, Windows Program Files, Flatpak/Snap) stays open until tested on those systems (#673, #677). |
-| 3 | Should the first Blender adapter expose a narrow operation set or generic script execution? | Open, answered by the spike #675. The pilot CLI path runs only fixed scripts (§8.1). |
+| 3 | Should the first Blender adapter expose a narrow operation set or generic script execution? | **Answered by #675:** narrow. Both existing MCP servers center on generic code execution, so no Vetor adapter wraps them; the CLI path runs only fixed scripts (§8.1). See `docs/investigations/blender-integration.md`. |
 | 4 | Which asset metadata should be standardized for validation across Blender and the web runtime? | Open, answered by #672 for static glTF/GLB checks. |
 | 5 | What is the preferred artifact strategy for large `.blend`, texture and render files across machines? | Open, answered by #678 without applying LFS or storage changes in this repository. |
-| 6 | Which harnesses provide sufficiently stable native MCP configuration to avoid a Vetor-managed adapter? | Open, answered by #675. |
+| 6 | Which harnesses provide sufficiently stable native MCP configuration to avoid a Vetor-managed adapter? | **Answered by #675:** every harness Vetor supports has documented native setup for the community server; no Vetor-managed adapter is needed. |
 | 7 | Should tool operations become task requirements that influence routing (for example, prefer an executor on a machine where Blender is verified)? | **Open, not presumed.** It would change the planner's inputs and needs an ADR-002 amendment and its own issue. Until then tool availability is reported, never used to gate or rank executors. |
 | 8 | Should tool observations be persisted (and expire with `maxAgeMs`), or always recomputed? | Open. The pilot recomputes per invocation and persists nothing. |
-| 9 | How can `3d.render.preview` be verified cheaply and portably (GPU, render engine, time budget)? | Open, measured by #675; until then the operation stays `declared`. |
+| 9 | How can `3d.render.preview` be verified cheaply and portably (GPU, render engine, time budget)? | Open: #675 could not run Blender; the cheapest portable candidate is 256 px, 8 samples, Cycles CPU. The operation stays `declared` until #677 records real timings. |
