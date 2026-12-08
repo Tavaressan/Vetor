@@ -25,13 +25,13 @@ export interface DetectOptions {
 export const DEFAULT_VERSION_TIMEOUT_MS = 10_000;
 
 function failureFrom(result: RunResult, parsed: string | undefined): ToolProbeFailure | undefined {
-  if (result.kind === "timeout") return { kind: "timeout", detail: "a sonda de versão expirou" };
+  if (result.kind === "timeout") return { kind: "timeout", detail: "the version probe timed out" };
   if (result.kind === "error") return { kind: "error", detail: result.message };
   if (result.code !== 0) {
-    return { kind: "error", detail: `a sonda de versão saiu com código ${result.code}` };
+    return { kind: "error", detail: `the version probe exited with code ${result.code}` };
   }
   if (parsed === undefined) {
-    return { kind: "unparseable", detail: "a saída da sonda de versão não contém uma versão" };
+    return { kind: "unparseable", detail: "the version probe output contains no version" };
   }
   return undefined;
 }
@@ -71,7 +71,7 @@ export async function detectTool(
     return { toolId: descriptor.id, status: "found", executablePath, observation };
   }
 
-  if (!deps.run) throw new Error("detectTool: probeVersion exige deps.run");
+  if (!deps.run) throw new Error("detectTool: probeVersion requires deps.run");
   const result = await deps.run(
     executablePath,
     options.probeVersion.args,

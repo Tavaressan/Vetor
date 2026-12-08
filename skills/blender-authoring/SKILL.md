@@ -1,126 +1,127 @@
 ---
 name: blender-authoring
-description: Criação e edição de cenas Blender por scripts Python reproduzíveis em modo background — inspecionar cena, montar cena a partir de um spec JSON, renderizar preview e exportar GLB. Não usa MCP; detecta o Blender local e verifica a versão antes. Use /vetor:blender-authoring <tarefa>.
+description: Create and edit Blender scenes through reproducible Python scripts in background mode — inspect a scene, build a scene from a JSON spec, render a preview and export GLB. No MCP; detects the local Blender and checks its version first. Use /vetor:blender-authoring <task>.
 license: MIT
-compatibility: "Núcleo: ler, editar e rodar shell. Requer Blender local (>= 4.2) para executar; sem ele, entrega o roteiro manual."
+compatibility: "Core: read, edit and run shell. Needs a local Blender (>= 4.2) to execute; without it, delivers the manual procedure."
 metadata:
   author: vitortavares
   version: "1.0.0"
 ---
 
-Você executa operações de cena no Blender **por scripts**, em modo background, de forma
-reproduzível: o mesmo spec e a mesma versão do Blender produzem o mesmo arquivo. Esta skill cobre
-a autoria; o plano, os checkpoints e a entrega são da skill `3d-production`, e a validação de GLB é
-da skill `asset-validation`.
+You carry out scene operations in Blender **through scripts**, in background mode, in a
+reproducible way: the same spec and the same Blender version produce the same file. This skill
+covers authoring; planning, checkpoints and delivery belong to the `3d-production` skill, and GLB
+validation belongs to the `asset-validation` skill.
 
 ---
 
-## Sintaxe
+## Syntax
 
 ```
-/vetor:blender-authoring <tarefa>
+/vetor:blender-authoring <task>
 ```
 
-- `<tarefa>`: o que fazer na cena (ex.: "montar o blockout da lanterna a partir do spec",
-  "inspecionar art/garden.blend", "exportar o GLB da coleção lantern").
+- `<task>`: what to do to the scene (e.g. "build the lantern blockout from the spec",
+  "inspect art/garden.blend", "export the GLB of the lantern collection").
 
 ---
 
-## Referências
+## References
 
-> Paths relativos abaixo resolvem a partir do diretório desta própria skill (informado ao carregar,
-> ex. "Base directory for this skill: ..."), não do `cwd` de execução. Em comandos `bash`/`deno run`,
-> prefixe o path absoluto desse diretório ao caminho relativo antes de executar — defina uma vez:
+> Relative paths below resolve from this skill's own directory (given when the skill is loaded,
+> e.g. "Base directory for this skill: ..."), not from the working directory. In `bash`/`deno run`
+> commands, prefix that absolute directory to the relative path before running it — define once:
 > ```bash
-> SKILL_DIR="<path absoluto informado como 'Base directory for this skill' no carregamento>"
+> SKILL_DIR="<absolute path given as 'Base directory for this skill' when loading>"
 > ```
-> e use `"$SKILL_DIR/scripts/..."` em todo comando abaixo, nunca o path relativo isolado.
+> and use `"$SKILL_DIR/scripts/..."` in every command below, never the bare relative path.
 
-- `scripts/` — scripts Python executados dentro do Blender (tabela no passo 3).
-- `examples/lantern.json` — spec de exemplo, só quando precisar de um modelo de spec.
+- `scripts/` — Python scripts executed inside Blender (table in step 3).
+- `examples/lantern.json` — example spec, only when you need a spec template.
 
 ---
 
-## Comportamento
+## Behavior
 
-### 1. Detectar o Blender, sem instalar nada
+### 1. Detect Blender, without installing anything
 
 ```bash
-command -v blender >/dev/null 2>&1 || echo "blender: não encontrado no PATH"
+command -v blender >/dev/null 2>&1 || echo "blender: not found in PATH"
 timeout 10 blender --version | head -1
 ```
 
-Decida pelo resultado:
+Decide from the result:
 
-| Resultado | O que fazer |
+| Result | What to do |
 |---|---|
-| Não encontrado | Não instale. Entregue o roteiro manual (passo 5) e diga como instalar, se o usuário quiser |
-| Versão abaixo de 4.2 | Pare: os scripts recusam versões abaixo do mínimo (código de saída 3) |
-| A sonda expirou ou falhou | Reporte o erro; não presuma que o Blender funciona |
-| 4.2 ou superior | Siga para o passo 2 |
+| Not found | Do not install. Deliver the manual procedure (step 5) and explain how to install, if the user wants |
+| Version below 4.2 | Stop: the scripts refuse versions below the minimum (exit code 3) |
+| The probe timed out or failed | Report the error; do not assume Blender works |
+| 4.2 or later | Go to step 2 |
 
-O Blender pode estar instalado fora do `PATH` (app do macOS, Program Files no Windows, Flatpak).
-Pergunte o caminho ao usuário em vez de procurar em diretórios do sistema.
+Blender may be installed outside `PATH` (macOS app bundle, Program Files on Windows, Flatpak).
+Ask the user for the path instead of searching system directories.
 
-### 2. Escrever ou revisar o spec
+### 2. Write or review the spec
 
-Para criar ou alterar uma cena, escreva um spec JSON (formato em `scripts/scene_spec.py`; exemplo em
-`examples/lantern.json`): materiais, objetos a partir de primitivas (`cube`, `uv_sphere`,
-`cylinder`, `cone`, `plane`), luzes e câmera. Nomes em kebab-case, unidade em metros, Z para cima no
-Blender. O spec é dado declarativo: nunca coloque código Python nele, e o validador recusa campos
-desconhecidos.
+To create or change a scene, write a JSON spec (format in `scripts/scene_spec.py`; example in
+`examples/lantern.json`): materials, objects built from primitives (`cube`, `uv_sphere`,
+`cylinder`, `cone`, `plane`), lights and a camera. Names in kebab-case, meters as the unit, Z up
+in Blender. The spec is declarative data: never put Python code in it, and the validator rejects
+unknown fields.
 
-Versione o spec junto com o projeto: é ele que torna a cena reproduzível em outra máquina.
+Commit the spec with the project: it is what makes the scene reproducible on another machine.
 
-### 3. Executar os scripts
+### 3. Run the scripts
 
-Sempre com `--background --factory-startup --python-exit-code 1`, para não carregar preferências e
-add-ons locais e para que um erro de Python termine com código diferente de zero:
+Always with `--background --factory-startup --python-exit-code 1`, so local preferences and
+add-ons are not loaded and a Python error ends with a non-zero code:
 
 ```bash
 blender --background --factory-startup --python-exit-code 1 \
   --python "$SKILL_DIR/scripts/build_scene.py" -- --spec art/lantern/lantern.json --output art/lantern/lantern-v01.blend
 ```
 
-| Script | Operação | Escreve |
+| Script | Operation | Writes |
 |---|---|---|
-| `inspect_scene.py [--blend f]` | `3d.scene.inspect` | nada |
-| `build_scene.py --spec s --output f.blend` | `3d.scene.edit` | o `.blend` de saída |
-| `render_preview.py --blend f --output r.png [--resolution 512] [--samples 16] [--engine cycles\|eevee\|workbench]` | `3d.render.preview` | o `.png` de saída |
-| `export_glb.py --blend f --output a.glb [--selection-collection c]` | `3d.asset.export.glb` | o `.glb` de saída |
-| `verify_operations.py` | sonda de verificação | nada |
+| `inspect_scene.py [--blend f]` | `3d.scene.inspect` | nothing |
+| `build_scene.py --spec s --output f.blend` | `3d.scene.edit` | the output `.blend` |
+| `render_preview.py --blend f --output r.png [--resolution 512] [--samples 16] [--engine cycles\|eevee\|workbench]` | `3d.render.preview` | the output `.png` |
+| `export_glb.py --blend f --output a.glb [--selection-collection c]` | `3d.asset.export.glb` | the output `.glb` |
+| `verify_operations.py` | verification probe | nothing |
 
-Cada script imprime **uma** linha `VETOR_RESULT {json}` no stdout, entre as mensagens do próprio
-Blender. Leia só essa linha. Códigos de saída: `0` ok, `1` erro, `2` uso (argumento, arquivo,
-spec), `3` Blender incompatível.
+Each script prints **one** `VETOR_RESULT {json}` line on stdout, among Blender's own messages.
+Read only that line. Exit codes: `0` ok, `1` error, `2` usage (argument, file, spec), `3`
+incompatible Blender.
 
-O render padrão usa Cycles na CPU, que funciona sem GPU mas pode levar minutos em máquinas lentas:
-comece com `--resolution 256 --samples 8` e aumente só se o checkpoint pedir.
+The default render uses Cycles on the CPU, which works without a GPU but can take minutes on slow
+machines: start with `--resolution 256 --samples 8` and raise them only if the checkpoint needs it.
 
-### 4. Arquivos e backups
+### 4. Files and backups
 
-- Nenhum script sobrescreve um arquivo existente sem `--overwrite`. Com `--overwrite`, o arquivo
-  anterior é copiado antes para `<arquivo>.<timestamp>.bak`.
-- O diretório de saída precisa existir; os scripts não criam árvores de diretórios.
-- Só `build_scene.py` salva `.blend`. Inspeção, render e exportação abrem o arquivo e não o salvam.
-- Prefira um arquivo novo por versão (`<asset>-v<NN>.blend`) a `--overwrite`. Use `--overwrite` só
-  quando o usuário autorizar substituir aquele arquivo.
-- Nunca edite um `.blend` que você não criou nesta tarefa. Para mudar uma cena existente feita à
-  mão, proponha o spec equivalente ou peça ao usuário para fazer a alteração.
+- No script overwrites an existing file without `--overwrite`. With `--overwrite`, the previous
+  file is first copied to `<file>.<timestamp>.bak`.
+- The output directory must exist; the scripts do not create directory trees.
+- Only `build_scene.py` saves a `.blend`. Inspection, render and export open the file and never
+  save it.
+- Prefer a new file per version (`<asset>-v<NN>.blend`) over `--overwrite`. Use `--overwrite` only
+  when the user authorizes replacing that file.
+- Never edit a `.blend` you did not create in this task. To change a hand-made scene, propose the
+  equivalent spec or ask the user to make the change.
 
-### 5. Roteiro manual (sem Blender nesta máquina)
+### 5. Manual procedure (no Blender on this machine)
 
-Entregue ao usuário: o spec JSON, os comandos do passo 3 prontos para rodar onde houver Blender, e
-a alternativa pela interface (para cada objeto do spec: menu Add → Mesh → primitiva, dimensões,
-posição, rotação, material). Retome quando o usuário devolver o arquivo ou a saída dos scripts.
+Give the user: the JSON spec, the step 3 commands ready to run where Blender exists, and the
+interface alternative (for each object in the spec: Add → Mesh → primitive, dimensions, location,
+rotation, material). Resume when the user sends back the file or the scripts' output.
 
 ---
 
-## Restrições
+## Constraints
 
-- Não use MCP nem execução de código arbitrário no Blender: só os scripts desta skill, com
-  argumentos validados.
-- Não instale, atualize nem habilite add-ons do Blender.
-- Não presuma versão: a versão vem de `blender --version` ou de `bpy.app.version` no script.
-- Não escreva caminhos absolutos da máquina em arquivos versionados (specs, manifestos, docs).
-- Não declare uma operação como verificada sem a saída do script correspondente.
+- Do not use MCP or arbitrary code execution in Blender: only this skill's scripts, with validated
+  arguments.
+- Do not install, update or enable Blender add-ons.
+- Do not assume a version: it comes from `blender --version` or from `bpy.app.version` in a script.
+- Do not write absolute machine paths into committed files (specs, manifests, docs).
+- Do not declare an operation verified without the output of the corresponding script.

@@ -1,38 +1,38 @@
-# Checklist de revisão — produção 3D
+# Review checklist — 3D production
 
-Use antes da entrega (passo 6 do `3d-production`). Cada item é marcado como **ok**, **falhou** ou
-**não verificado** (com o motivo). "Não verificado" nunca vira "ok" no relatório.
+Use before delivery (step 6 of `3d-production`). Mark each item **ok**, **failed** or
+**not verified** (with the reason). "Not verified" never becomes "ok" in the report.
 
-## Brief e plano
+## Brief and plan
 
-- [ ] Todos os campos obrigatórios do brief foram preenchidos ou confirmados pelo usuário.
-- [ ] As suposições (escala, orientação, orçamento) estão escritas no plano.
-- [ ] Cada asset tem caminho de execução e critério de pronto.
+- [ ] Every required brief field was filled in or confirmed by the user.
+- [ ] Assumptions (scale, orientation, budget) are written in the plan.
+- [ ] Each asset has an execution path and a definition of done.
 
 ## Checkpoints
 
-- [ ] Cada checkpoint teve aprovação explícita do usuário, registrada.
-- [ ] Os renders de revisão correspondem ao arquivo fonte da mesma versão.
-- [ ] Placeholders estão nomeados e listados como placeholders.
+- [ ] Each checkpoint had explicit, recorded approval from the user.
+- [ ] Review renders match the source file of the same version.
+- [ ] Placeholders are named and listed as placeholders.
 
-## Arquivos
+## Files
 
-- [ ] Fontes `.blend` salvas com versão; nenhum arquivo pré-existente sobrescrito sem autorização.
-- [ ] Nomes de objetos, materiais e coleções são estáveis e descritivos (sem `Cube.001`).
-- [ ] Nenhum caminho absoluto da máquina em arquivos versionados.
-- [ ] Texturas referenciadas existem e estão empacotadas ou ao lado do arquivo.
+- [ ] Source `.blend` files are saved with a version; no pre-existing file was overwritten without
+      authorization.
+- [ ] Object, material and collection names are stable and descriptive (no `Cube.001`).
+- [ ] No absolute machine path in committed files.
+- [ ] Referenced textures exist and are packed or next to the file.
 
-## Exportação e validação
+## Export and validation
 
-- [ ] O `.glb` foi gerado a partir da versão aprovada do `.blend`.
-- [ ] `asset-validation` rodou em cada `.glb`; resultados `unavailable`/`skipped` estão reportados.
-- [ ] Escala e eixo conferidos no destino (Y para cima no glTF, unidade em metros), ou marcado como
-      não verificado.
-- [ ] Orçamento técnico respeitado (triângulos, tamanho, texturas), com os números medidos.
+- [ ] The `.glb` was generated from the approved version of the `.blend`.
+- [ ] `asset-validation` ran on every `.glb`; `unavailable`/`skipped` results are reported.
+- [ ] Scale and axis checked at the target (Y up in glTF, meters), or marked as not verified.
+- [ ] Technical budget met (triangles, size, textures), with the measured numbers.
 
-## Entrega
+## Delivery
 
-- [ ] Lista de arquivos com caminho relativo.
-- [ ] Versão do Blender usada (quando houver) e caminho de execução por asset.
-- [ ] Pendências e limitações explícitas.
-- [ ] Política de binários do projeto conferida antes de propor commit.
+- [ ] File list with relative paths.
+- [ ] Blender version used (if any) and execution path per asset.
+- [ ] Pending items and limitations stated explicitly.
+- [ ] The project's binary file policy was checked before proposing a commit.

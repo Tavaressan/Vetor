@@ -31,9 +31,9 @@ def _int(value, name, low, high):
     try:
         number = int(value)
     except (TypeError, ValueError):
-        raise ScriptError("%s deve ser inteiro" % name, EXIT_USAGE)
+        raise ScriptError("%s must be an integer" % name, EXIT_USAGE)
     if not low <= number <= high:
-        raise ScriptError("%s deve estar entre %d e %d" % (name, low, high), EXIT_USAGE)
+        raise ScriptError("%s must be between %d and %d" % (name, low, high), EXIT_USAGE)
     return number
 
 
@@ -43,7 +43,7 @@ def _eevee_engine():
     for name in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         if name in items:
             return name
-    raise ScriptError("esta versão do Blender não expõe EEVEE", EXIT_USAGE)
+    raise ScriptError("this Blender version does not expose EEVEE", EXIT_USAGE)
 
 
 def main():
@@ -55,18 +55,18 @@ def main():
     version = check_version(bpy.app.version)
     blend = require_input(options["blend"], ".blend")
     if not options["output"] or not options["output"].lower().endswith(".png"):
-        raise ScriptError("--output deve terminar em .png", EXIT_USAGE)
+        raise ScriptError("--output must end in .png", EXIT_USAGE)
     resolution = _int(options["resolution"] or 512, "--resolution", 16, 4096)
     samples = _int(options["samples"] or 16, "--samples", 1, 4096)
     engine = (options["engine"] or "cycles").lower()
     if engine not in ("cycles", "eevee", "workbench"):
-        raise ScriptError("--engine deve ser cycles, eevee ou workbench", EXIT_USAGE)
+        raise ScriptError("--engine must be cycles, eevee or workbench", EXIT_USAGE)
     backup = prepare_output(options["output"], overwrite=options["overwrite"])
 
     bpy.ops.wm.open_mainfile(filepath=blend, load_ui=False)
     scene = bpy.context.scene
     if scene.camera is None:
-        raise ScriptError("a cena não tem câmera ativa", EXIT_USAGE)
+        raise ScriptError("the scene has no active camera", EXIT_USAGE)
 
     render = scene.render
     if engine == "cycles":

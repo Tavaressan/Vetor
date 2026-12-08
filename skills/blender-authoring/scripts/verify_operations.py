@@ -33,7 +33,7 @@ def _check(fn):
 
 def _inspect():
     scene = bpy.context.scene
-    return "%d objetos na cena %s" % (len(list(scene.objects)), scene.name)
+    return "%d objects in scene %s" % (len(list(scene.objects)), scene.name)
 
 
 def _edit():
@@ -45,14 +45,14 @@ def _edit():
     bpy.data.objects.remove(obj)
     bpy.data.meshes.remove(mesh)
     if not linked:
-        raise RuntimeError("o objeto criado não entrou na cena")
-    return "malha criada e removida em memória"
+        raise RuntimeError("the created object did not enter the scene")
+    return "mesh created and removed in memory"
 
 
 def _export():
     if not hasattr(bpy.types, "EXPORT_SCENE_OT_gltf"):
-        raise RuntimeError("operador export_scene.gltf não registrado")
-    return "operador export_scene.gltf registrado"
+        raise RuntimeError("export_scene.gltf operator not registered")
+    return "export_scene.gltf operator registered"
 
 
 def main():

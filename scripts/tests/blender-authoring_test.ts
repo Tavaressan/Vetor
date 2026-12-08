@@ -1,9 +1,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { resolveExecutable } from "../lib/capabilities/path-probe.ts";
 
-// Issue #671: os scripts da skill blender-authoring são testáveis sem GUI e sem Blender.
-// - Sempre: a suíte Python pura (sem bpy) roda com python3, se houver python3.
-// - Opcional: com VETOR_TEST_BLENDER=<executável>, roda o pipeline real em modo background.
+// Issue #671: the blender-authoring scripts are testable without a GUI and without Blender.
+// - Always: the pure Python suite (no bpy) runs with python3, when python3 exists.
+// - Optional: with VETOR_TEST_BLENDER=<executable>, runs the real pipeline in background mode.
 
 const root = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
 const scripts = `${root}/skills/blender-authoring/scripts`;
@@ -28,7 +28,7 @@ function result(stdout: string): Record<string, unknown> | undefined {
 }
 
 Deno.test({
-  name: "blender-authoring: suíte Python sem bpy (spec, política de saída, versão mínima)",
+  name: "blender-authoring: Python suite without bpy (spec, output policy, minimum version)",
   ignore: python === undefined,
   fn: async () => {
     const out = await run(python!, [
@@ -48,7 +48,7 @@ Deno.test({
 });
 
 Deno.test({
-  name: "blender-authoring: pipeline real build → inspect → export → verify (VETOR_TEST_BLENDER)",
+  name: "blender-authoring: real pipeline build → inspect → export → verify (VETOR_TEST_BLENDER)",
   ignore: blender === undefined,
   fn: async () => {
     const dir = await Deno.makeTempDir();
@@ -79,7 +79,7 @@ Deno.test({
         "--output",
         blend,
       ]);
-      assertEquals(again.code, 2, "sobrescrita sem --overwrite deve falhar");
+      assertEquals(again.code, 2, "overwriting without --overwrite must fail");
 
       const inspect = await background("inspect_scene.py", ["--blend", blend]);
       const inspected = result(inspect.stdout) as { totals: { meshes: number } } | undefined;

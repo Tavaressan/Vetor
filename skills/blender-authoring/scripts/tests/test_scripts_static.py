@@ -35,11 +35,11 @@ class StaticScriptTest(unittest.TestCase):
                 tree = ast.parse(handle.read())
             for attr, text in calls(tree):
                 if "save_as_mainfile" in text or "save_mainfile" in text:
-                    self.assertIn(name, SAVE_ALLOWED, "%s salva .blend" % name)
+                    self.assertIn(name, SAVE_ALLOWED, "%s saves a .blend" % name)
                 # run(main) from the common module is the entry point, not a subprocess.
                 if attr in FORBIDDEN_CALLS and text != "run":
                     # bpy.data.<collection>.remove() is in-memory datablock removal, not a file.
-                    self.assertTrue(text.startswith("bpy.data."), "%s chama %s" % (name, text))
+                    self.assertTrue(text.startswith("bpy.data."), "%s calls %s" % (name, text))
             self.assertIn("run(main)", open(os.path.join(SCRIPTS, name), encoding="utf-8").read())
 
     def test_every_script_checks_the_blender_version(self):

@@ -37,9 +37,9 @@ def main():
     version = check_version(bpy.app.version)
     blend = require_input(options["blend"], ".blend")
     if not options["output"] or not options["output"].lower().endswith(".glb"):
-        raise ScriptError("--output deve terminar em .glb", EXIT_USAGE)
+        raise ScriptError("--output must end in .glb", EXIT_USAGE)
     if not hasattr(bpy.types, "EXPORT_SCENE_OT_gltf"):
-        raise ScriptError("o exportador glTF não está habilitado neste Blender", EXIT_INCOMPATIBLE)
+        raise ScriptError("the glTF exporter is not enabled in this Blender", EXIT_INCOMPATIBLE)
     backup = prepare_output(options["output"], overwrite=options["overwrite"])
 
     bpy.ops.wm.open_mainfile(filepath=blend, load_ui=False)
@@ -48,7 +48,7 @@ def main():
     if collection_name:
         collection = bpy.data.collections.get(collection_name)
         if collection is None:
-            raise ScriptError("coleção não encontrada: %s" % collection_name, EXIT_USAGE)
+            raise ScriptError("collection not found: %s" % collection_name, EXIT_USAGE)
         for obj in bpy.context.scene.objects:
             obj.select_set(False)
         for obj in collection.all_objects:
@@ -63,7 +63,7 @@ def main():
         export_apply=not options["no_apply_modifiers"],
     )
     if "FINISHED" not in result:
-        raise ScriptError("o exportador glTF não terminou: %s" % sorted(result))
+        raise ScriptError("the glTF exporter did not finish: %s" % sorted(result))
     return {
         "operation": "3d.asset.export.glb",
         "blender_version": ".".join(map(str, version)),

@@ -70,7 +70,7 @@ class SceneSpecTest(unittest.TestCase):
 
     def test_empty_objects_and_non_object_spec(self):
         self.assertTrue(validate_spec(minimal(objects=[])))
-        self.assertEqual(validate_spec([]), ["o spec deve ser um objeto JSON"])
+        self.assertEqual(validate_spec([]), ["the spec must be a JSON object"])
 
 
 if __name__ == "__main__":

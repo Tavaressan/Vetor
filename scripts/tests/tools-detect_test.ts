@@ -18,7 +18,7 @@ import {
 } from "../lib/capabilities/tools/types.ts";
 import { validateToolDescriptor } from "../lib/capabilities/tools/validate.ts";
 
-// Issue #673: detecção do Blender e da versão, sem alterar o ambiente (ADR-003 §5.4).
+// Issue #673: Blender and version detection without changing the environment (ADR-003 §5.4).
 
 const NOW = () => "2026-12-08T12:00:00.000Z";
 const found = () => "/opt/blender/blender";
@@ -33,7 +33,7 @@ function runner(result: RunResult, calls: string[][] = []) {
 
 const BANNER = "Blender 4.5.17 LTS\n\tbuild date: 2026-11-24\n\tbuild hash: abc\n";
 
-Deno.test("parseBlenderVersion lê o banner, tolera avisos antes e completa o patch", () => {
+Deno.test("parseBlenderVersion reads the banner, tolerates earlier warnings and fills the patch", () => {
   assertEquals(parseBlenderVersion(BANNER), "4.5.17");
   assertEquals(parseBlenderVersion("Color management: aviso\nBlender 5.3.1\n"), "5.3.1");
   assertEquals(parseBlenderVersion("Blender 2.79 (sub 0)\n"), "2.79.0");
@@ -42,7 +42,7 @@ Deno.test("parseBlenderVersion lê o banner, tolera avisos antes e completa o pa
   assertEquals(parseBlenderVersion("Read prefs: Blender\n"), undefined);
 });
 
-Deno.test("ausente do PATH: not-installed, sem spawn e sem efeitos colaterais", async () => {
+Deno.test("missing from PATH: not-installed, no spawn and no side effects", async () => {
   const calls: string[][] = [];
   const detection = await detectTool(blenderProfile, {
     resolveExecutable: missing,
@@ -56,7 +56,7 @@ Deno.test("ausente do PATH: not-installed, sem spawn e sem efeitos colaterais", 
   assertEquals(detection.executablePath, undefined);
 });
 
-Deno.test("descoberta passiva: found, sem rodar o executável e sem versão", async () => {
+Deno.test("passive discovery: found, without running the executable and without a version", async () => {
   const calls: string[][] = [];
   const detection = await detectTool(blenderProfile, {
     resolveExecutable: found,
@@ -70,7 +70,7 @@ Deno.test("descoberta passiva: found, sem rodar o executável e sem versão", as
   assertEquals(detection.observation.sideEffects, "none");
 });
 
-Deno.test("sonda de versão com sucesso: available, versão da execução real", async () => {
+Deno.test("successful version probe: available, version from a real execution", async () => {
   const calls: string[][] = [];
   const detection = await detectTool(blenderProfile, {
     resolveExecutable: found,
@@ -84,7 +84,7 @@ Deno.test("sonda de versão com sucesso: available, versão da execução real",
   assertEquals(detection.observation.sideEffects, "possible");
 });
 
-Deno.test("versão fora de versionRange: incompatible", async () => {
+Deno.test("version outside versionRange: incompatible", async () => {
   const detection = await detectTool(blenderProfile, {
     resolveExecutable: found,
     run: runner({ kind: "exited", code: 0, stdout: "Blender 3.6.5 LTS\n", stderr: "" }),
@@ -94,7 +94,7 @@ Deno.test("versão fora de versionRange: incompatible", async () => {
   assertEquals(detection.version, "3.6.5");
 });
 
-Deno.test("timeout, erro, código não zero e saída sem versão: probe-failed com motivo", async () => {
+Deno.test("timeout, error, non-zero code and output without version: probe-failed with a reason", async () => {
   const cases: [RunResult, string][] = [
     [{ kind: "timeout" }, "timeout"],
     [{ kind: "error", message: "permission denied" }, "error"],
@@ -113,7 +113,7 @@ Deno.test("timeout, erro, código não zero e saída sem versão: probe-failed c
   }
 });
 
-Deno.test("a observação nunca guarda o caminho do executável", async () => {
+Deno.test("the observation never stores the executable path", async () => {
   const detection = await detectTool(blenderProfile, {
     resolveExecutable: found,
     run: runner({ kind: "exited", code: 0, stdout: BANNER, stderr: "" }),
@@ -122,7 +122,7 @@ Deno.test("a observação nunca guarda o caminho do executável", async () => {
   assertEquals(JSON.stringify(detection.observation).includes("/opt/blender"), false);
 });
 
-Deno.test("probeVersion sem runner é erro de programação, não falso sucesso", async () => {
+Deno.test("probeVersion without a runner is a programming error, not a false success", async () => {
   await assertRejects(
     () =>
       detectTool(blenderProfile, { resolveExecutable: found }, {
@@ -133,7 +133,7 @@ Deno.test("probeVersion sem runner é erro de programação, não falso sucesso"
   );
 });
 
-Deno.test("perfis de ferramenta são válidos e não entram no registry de executores", () => {
+Deno.test("tool profiles are valid and never enter the executor registry", () => {
   for (const profile of toolProfiles) {
     assertEquals(validateToolDescriptor(profile), [], profile.id);
   }
@@ -142,7 +142,7 @@ Deno.test("perfis de ferramenta são válidos e não entram no registry de execu
   for (const id of TOOL_OPERATION_IDS) assert(TOOL_OPERATION_ID_PATTERN.test(id), id);
 });
 
-Deno.test("validateToolDescriptor rejeita caminho absoluto, operação e capacidade desconhecidas", () => {
+Deno.test("validateToolDescriptor rejects an absolute path and unknown operations and capabilities", () => {
   const errors = validateToolDescriptor({
     ...blenderProfile,
     command: "/usr/bin/blender",
@@ -166,7 +166,7 @@ function observation(overrides: Partial<ToolObservation>): ToolObservation {
   };
 }
 
-Deno.test("resolveToolOperations reutiliza a fusão do A1: verified vence declared", () => {
+Deno.test("resolveToolOperations reuses the A1 merge: verified beats declared", () => {
   const effective = resolveToolOperations(blenderProfile, [
     observation({
       operations: {
@@ -186,12 +186,12 @@ Deno.test("resolveToolOperations reutiliza a fusão do A1: verified vence declar
   assertEquals(effective["3d.asset.validate"].state, "unknown");
 });
 
-Deno.test("resolveToolOperations descarta o declarado quando a versão observada é incompatível", () => {
+Deno.test("resolveToolOperations drops declared claims when the observed version is incompatible", () => {
   const effective = resolveToolOperations(blenderProfile, [observation({ version: "3.6.0" })]);
   assertEquals(effective["3d.scene.inspect"].state, "unknown");
 });
 
-Deno.test("resolveToolOperations ignora observações de outra ferramenta", () => {
+Deno.test("resolveToolOperations ignores observations of another tool", () => {
   const effective = resolveToolOperations(blenderProfile, [
     observation({
       toolId: "blender-mcp",
@@ -203,7 +203,7 @@ Deno.test("resolveToolOperations ignora observações de outra ferramenta", () =
   assertEquals(effective["3d.scene.inspect"].state, "supported");
 });
 
-Deno.test("operationReportStatus deriva o vocabulário do ADR-003 §5.6", () => {
+Deno.test("operationReportStatus derives the ADR-003 §5.6 vocabulary", () => {
   const declared: EffectiveCapability = { state: "supported", level: "declared", sources: ["x"] };
   const verified: EffectiveCapability = { state: "supported", level: "verified", sources: ["x"] };
   const unsupported: EffectiveCapability = {
@@ -229,7 +229,7 @@ Deno.test("operationReportStatus deriva o vocabulário do ADR-003 §5.6", () => 
   );
 });
 
-Deno.test("resolveExecutable é passivo e respeita PATH injetado", () => {
+Deno.test("resolveExecutable is passive and honors an injected PATH", () => {
   const dir = Deno.makeTempDirSync();
   try {
     Deno.writeTextFileSync(`${dir}/blender`, "#!/bin/sh\n");
@@ -242,7 +242,7 @@ Deno.test("resolveExecutable é passivo e respeita PATH injetado", () => {
 });
 
 Deno.test({
-  name: "runBounded mata o processo no timeout e devolve a saída quando termina",
+  name: "runBounded kills the process on timeout and returns the output when it finishes",
   ignore: Deno.build.os === "windows",
   fn: async () => {
     const dir = Deno.makeTempDirSync();
@@ -260,7 +260,7 @@ Deno.test({
 
       const started = Date.now();
       assertEquals((await runBounded(slow, [], 200)).kind, "timeout");
-      assert(Date.now() - started < 4_000, "o processo não foi encerrado no timeout");
+      assert(Date.now() - started < 4_000, "the process was not stopped on timeout");
 
       assertEquals((await runBounded(`${dir}/nao-existe`, [], 1_000)).kind, "error");
     } finally {

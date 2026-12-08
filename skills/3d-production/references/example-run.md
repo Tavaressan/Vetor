@@ -1,57 +1,57 @@
-# Exemplo de execução — `3d-production`
+# Example run — `3d-production`
 
-Exemplo ilustrativo de uma execução completa. Os números são do exemplo, não metas.
+Illustrative example of a complete run. The numbers belong to the example; they are not targets.
 
-## Pedido
+## Request
 
-> /vetor:3d-production lanterna de pedra low-poly para o caminho do jardim, para a cena web
+> /vetor:3d-production low-poly stone lantern for the garden path, for the web scene
 
 ## 1. Intake
 
-Encontrado no repositório: `public/models/` com outros `.glb` e uma spec da cena do jardim.
-Brief montado:
+Found in the repository: `public/models/` with other `.glb` files and a spec for the garden scene.
+Brief:
 
-| Campo | Valor | Origem |
+| Field | Value | Source |
 |---|---|---|
-| Objetivo | Lanterna de pedra decorativa (tōrō) para o caminho | pedido |
-| Destino | Runtime web (React Three Fiber) | spec da cena |
-| Entregáveis | `lantern-stone-v03.blend`, `lantern-stone.glb`, 3 renders de revisão | padrão + confirmado |
-| Orçamento | ≤ 5 mil triângulos, ≤ 1 MB | perguntado ao usuário |
-| Escala | 1,2 m de altura, Y para cima | suposição registrada |
+| Goal | Decorative stone lantern (tōrō) for the path | request |
+| Target | Web runtime (React Three Fiber) | scene spec |
+| Deliverables | `lantern-stone-v03.blend`, `lantern-stone.glb`, 3 review renders | default + confirmed |
+| Budget | ≤ 5k triangles, ≤ 1 MB | asked the user |
+| Scale | 1.2 m tall, Y up | recorded assumption |
 
-## 2. Referências
+## 2. References
 
-Uma foto enviada pelo usuário: define silhueta (base, coluna, câmara de luz, telhado) e o material
-(pedra cinza). Não define a textura de musgo, que fica fora do escopo.
+One photo sent by the user: defines the silhouette (base, post, light chamber, roof) and the
+material (grey stone). It does not define the moss texture, which is out of scope.
 
-## 3. Plano
+## 3. Plan
 
-| Asset | Tipo | Caminho | Pronto quando |
+| Asset | Type | Path | Done when |
 |---|---|---|---|
-| `lantern-stone` | objeto | Blender local por script | silhueta aprovada e ≤ 5 mil triângulos |
-| `mat-stone-grey` | material | Blender local por script | aprovado no render de materiais |
+| `lantern-stone` | object | local Blender by script | silhouette approved and ≤ 5k triangles |
+| `mat-stone-grey` | material | local Blender by script | approved in the materials render |
 
-Verificação da máquina: `blender --version` → `Blender 4.5.17 LTS` (compatível). Sem Blender MCP;
-não é necessário.
+Machine check: `blender --version` → `Blender 4.5.17 LTS` (compatible). No Blender MCP; not
+needed.
 
 ## 4. Checkpoints
 
-1. Blockout: 4 primitivas empilhadas. Render `renders/lantern-stone-blockout.png`. Usuário pediu
-   telhado mais largo. Ajustado e aprovado.
-2. Forma: chanfros e aberturas da câmara de luz; 3,8 mil triângulos. Aprovado.
-3. Materiais e luz: `mat-stone-grey` (rugosidade alta). Aprovado.
-4. Exportação: `public/models/lantern-stone.glb` (640 KB).
+1. Blockout: 4 stacked primitives. Render `renders/lantern-stone-blockout.png`. The user asked for
+   a wider roof. Adjusted and approved.
+2. Shape: bevels and light-chamber openings; 3.8k triangles. Approved.
+3. Materials and light: `mat-stone-grey` (high roughness). Approved.
+4. Export: `public/models/lantern-stone.glb` (640 KB).
 
-## 5. Validação
+## 5. Validation
 
-`asset-validation`: estrutura glTF ok, 1 mesh, 1 material, 3 812 triângulos, 640 KB, sem texturas
-externas faltando. Revisão visual: feita nos checkpoints.
+`asset-validation`: glTF structure ok, 1 mesh, 1 material, 3,812 triangles, 640 KB, no missing
+external textures. Visual review: done at the checkpoints.
 
-## 6. Entrega
+## 6. Delivery
 
-- Arquivos: `art/lantern-stone/lantern-stone-v03.blend`, `public/models/lantern-stone.glb`,
+- Files: `art/lantern-stone/lantern-stone-v03.blend`, `public/models/lantern-stone.glb`,
   `art/lantern-stone/renders/*.png`.
-- Blender 4.5.17 LTS, caminho por script.
-- Suposição: 1,2 m de altura.
-- Pendente: textura de musgo (fora do escopo).
-- O `.blend` tem 1,9 MB; a política do projeto versiona fontes até 5 MB, então entra no commit.
+- Blender 4.5.17 LTS, script path.
+- Assumption: 1.2 m tall.
+- Pending: moss texture (out of scope).
+- The `.blend` is 1.9 MB; the project policy commits sources up to 5 MB, so it goes in the commit.

@@ -103,15 +103,15 @@ def main():
     version = check_version(bpy.app.version)
     spec_path = require_input(options["spec"], ".json")
     if not options["output"] or not options["output"].lower().endswith(".blend"):
-        raise ScriptError("--output deve terminar em .blend", EXIT_USAGE)
+        raise ScriptError("--output must end in .blend", EXIT_USAGE)
     with open(spec_path, encoding="utf-8") as handle:
         try:
             spec = json.load(handle)
         except json.JSONDecodeError as error:
-            raise ScriptError("spec não é JSON válido: %s" % error, EXIT_USAGE)
+            raise ScriptError("the spec is not valid JSON: %s" % error, EXIT_USAGE)
     errors = validate_spec(spec)
     if errors:
-        raise ScriptError("spec inválido: " + "; ".join(errors), EXIT_USAGE)
+        raise ScriptError("invalid spec: " + "; ".join(errors), EXIT_USAGE)
     backup = prepare_output(options["output"], overwrite=options["overwrite"])
 
     bpy.ops.wm.read_factory_settings(use_empty=True)

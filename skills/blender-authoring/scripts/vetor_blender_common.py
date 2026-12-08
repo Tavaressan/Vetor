@@ -57,11 +57,11 @@ def parse_options(args, flags=(), options=()):
             result[key] = True
         elif arg in options:
             if i + 1 >= len(args) or args[i + 1].startswith("--"):
-                raise ScriptError("valor ausente para %s" % arg, EXIT_USAGE)
+                raise ScriptError("missing value for %s" % arg, EXIT_USAGE)
             result[key] = args[i + 1]
             i += 1
         else:
-            raise ScriptError("argumento desconhecido: %s" % arg, EXIT_USAGE)
+            raise ScriptError("unknown argument: %s" % arg, EXIT_USAGE)
         i += 1
     return result
 
@@ -71,7 +71,7 @@ def check_version(version, minimum=MIN_BLENDER_VERSION):
     found = tuple(int(part) for part in version[:3])
     if found < tuple(minimum):
         raise ScriptError(
-            "Blender %s é anterior ao mínimo %s"
+            "Blender %s is older than the minimum %s"
             % (".".join(map(str, found)), ".".join(map(str, minimum))),
             EXIT_INCOMPATIBLE,
         )
@@ -91,18 +91,18 @@ def prepare_output(path, overwrite=False, backup_suffix=None):
       `<path>.<timestamp>.bak`, and the backup path is returned.
     """
     if not path:
-        raise ScriptError("caminho de saída ausente", EXIT_USAGE)
+        raise ScriptError("missing output path", EXIT_USAGE)
     absolute = os.path.abspath(path)
     parent = os.path.dirname(absolute)
     if not os.path.isdir(parent):
-        raise ScriptError("diretório de saída não existe: %s" % parent, EXIT_USAGE)
+        raise ScriptError("output directory does not exist: %s" % parent, EXIT_USAGE)
     if os.path.isdir(absolute):
-        raise ScriptError("a saída é um diretório: %s" % path, EXIT_USAGE)
+        raise ScriptError("the output is a directory: %s" % path, EXIT_USAGE)
     if not os.path.exists(absolute):
         return None
     if not overwrite:
         raise ScriptError(
-            "%s já existe; use --overwrite para substituir (um backup é feito antes)" % path,
+            "%s already exists; use --overwrite to replace it (a backup is made first)" % path,
             EXIT_USAGE,
         )
     backup = "%s.%s.bak" % (absolute, backup_suffix or timestamp())
@@ -112,11 +112,11 @@ def prepare_output(path, overwrite=False, backup_suffix=None):
 
 def require_input(path, extension=None):
     if not path:
-        raise ScriptError("arquivo de entrada ausente", EXIT_USAGE)
+        raise ScriptError("missing input file", EXIT_USAGE)
     if not os.path.isfile(path):
-        raise ScriptError("arquivo de entrada não encontrado: %s" % path, EXIT_USAGE)
+        raise ScriptError("input file not found: %s" % path, EXIT_USAGE)
     if extension and not path.lower().endswith(extension):
-        raise ScriptError("esperado um arquivo %s: %s" % (extension, path), EXIT_USAGE)
+        raise ScriptError("expected a %s file: %s" % (extension, path), EXIT_USAGE)
     return os.path.abspath(path)
 
 

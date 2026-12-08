@@ -120,3 +120,19 @@ Deno.test('skill-budget: gatilho com acento ("só") também torna a referência 
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test("skill-budget: English triggers (only, when, if) also make a reference on-demand", async () => {
+  const root = await fixture({
+    "skills/a/SKILL.md":
+      "## References\n\n- `../shared/references/x.md` — only in step 2.\n- `../shared/references/y.md` — read always.\n",
+    "skills/shared/references/x.md": "x".repeat(400),
+    "skills/shared/references/y.md": "y".repeat(400),
+  });
+  try {
+    const budget = measureSkill(root, "a");
+    assertEquals(budget.mandatory.map((c) => c.path.split("/").pop()), ["y.md"]);
+    assertEquals(budget.onDemand.map((c) => c.path.split("/").pop()), ["x.md"]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

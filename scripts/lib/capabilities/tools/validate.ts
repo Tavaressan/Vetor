@@ -11,13 +11,13 @@ const CAPABILITY_SET: ReadonlySet<string> = new Set(CAPABILITY_NAMES);
 export function validateToolDescriptor(descriptor: ToolDescriptor): ValidationError[] {
   const errors: ValidationError[] = [];
   if (descriptor.descriptorVersion !== 1) {
-    errors.push({ path: "descriptorVersion", message: "descriptorVersion deve ser 1" });
+    errors.push({ path: "descriptorVersion", message: "descriptorVersion must be 1" });
   }
   if (typeof descriptor.id !== "string" || !KEBAB_CASE_RE.test(descriptor.id)) {
-    errors.push({ path: "id", message: "id deve ser kebab-case (ex.: blender)" });
+    errors.push({ path: "id", message: "id must be kebab-case (e.g. blender)" });
   }
   if (descriptor.access !== "cli" && descriptor.access !== "mcp") {
-    errors.push({ path: "access", message: 'access deve ser "cli" ou "mcp"' });
+    errors.push({ path: "access", message: 'access must be "cli" or "mcp"' });
   }
   if (descriptor.command !== undefined) {
     if (
@@ -26,28 +26,28 @@ export function validateToolDescriptor(descriptor: ToolDescriptor): ValidationEr
     ) {
       errors.push({
         path: "command",
-        message: "command deve ser só o nome do executável, sem caminho",
+        message: "command must be the executable name only, without a path",
       });
     }
   }
   if (descriptor.access === "cli" && descriptor.command === undefined) {
-    errors.push({ path: "command", message: 'access "cli" exige command' });
+    errors.push({ path: "command", message: 'access "cli" requires command' });
   }
   if (
     descriptor.versionRange !== undefined &&
     (typeof descriptor.versionRange !== "string" ||
       !isParseableVersionRange(descriptor.versionRange))
   ) {
-    errors.push({ path: "versionRange", message: "versionRange deve ser uma faixa semver" });
+    errors.push({ path: "versionRange", message: "versionRange must be a semver range" });
   }
   if (!Array.isArray(descriptor.requiresHarness)) {
-    errors.push({ path: "requiresHarness", message: "requiresHarness deve ser uma lista" });
+    errors.push({ path: "requiresHarness", message: "requiresHarness must be a list" });
   } else {
     for (const capability of descriptor.requiresHarness) {
       if (!CAPABILITY_SET.has(capability)) {
         errors.push({
           path: "requiresHarness",
-          message: `capacidade de harness desconhecida: "${capability}"`,
+          message: `unknown harness capability: "${capability}"`,
         });
       }
     }
@@ -56,20 +56,20 @@ export function validateToolDescriptor(descriptor: ToolDescriptor): ValidationEr
     descriptor.declared === null || typeof descriptor.declared !== "object" ||
     Array.isArray(descriptor.declared)
   ) {
-    errors.push({ path: "declared", message: "declared deve ser um objeto" });
+    errors.push({ path: "declared", message: "declared must be an object" });
     return errors;
   }
   for (const [operation, claim] of Object.entries(descriptor.declared)) {
     const path = `declared.${operation}`;
     if (!OPERATION_SET.has(operation)) {
-      errors.push({ path, message: `operação desconhecida: "${operation}"` });
+      errors.push({ path, message: `unknown operation: "${operation}"` });
       continue;
     }
     if (!claim || !["supported", "unsupported", "unknown"].includes(claim.state)) {
-      errors.push({ path: `${path}.state`, message: "state inválido" });
+      errors.push({ path: `${path}.state`, message: "invalid state" });
     }
     if (!claim || typeof claim.source !== "string" || claim.source.trim() === "") {
-      errors.push({ path: `${path}.source`, message: "source é obrigatório e não vazio" });
+      errors.push({ path: `${path}.source`, message: "source is required and must not be empty" });
     }
   }
   return errors;
