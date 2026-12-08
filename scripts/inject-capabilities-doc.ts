@@ -80,6 +80,7 @@ Automação de ciclo de desenvolvimento (issues → worktrees → fix loop → P
 - \`/vetor:stack-practices\` (\`stack-practices\`) — detecta frameworks da stack e gera regras de melhores práticas (Context7).
 - \`/vetor:architecture-review\` (\`architecture-review\`) — survey de dívida arquitetural, hot spots e deletion test.
 - \`/vetor:3d-production\` (\`3d-production\`) — portable 3D production workflow (brief, visual checkpoints, validation), without requiring Blender MCP.
+- \`/vetor:blender-authoring\` (\`blender-authoring\`) — Blender scenes through reproducible Python scripts (inspection, spec, preview, GLB).
 - Agentes \`code-review\` e \`issue-worker\` — usados internamente pelos comandos acima.
 
 Detalhes de cada skill: \`skills/<nome>/SKILL.md\` no plugin.`;

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "materials": [
+    { "name": "mat-stone-grey", "base_color": [0.42, 0.42, 0.4], "roughness": 0.9, "metallic": 0.0 },
+    { "name": "mat-glow", "base_color": [1.0, 0.78, 0.4], "roughness": 0.4, "metallic": 0.0 }
+  ],
+  "objects": [
+    { "name": "lantern-base", "primitive": "cube", "size": 0.5, "location": [0, 0, 0.1], "scale": [1, 1, 0.4], "material": "mat-stone-grey", "collection": "lantern" },
+    { "name": "lantern-post", "primitive": "cylinder", "radius": 0.1, "depth": 0.6, "segments": 12, "location": [0, 0, 0.5], "material": "mat-stone-grey", "collection": "lantern" },
+    { "name": "lantern-chamber", "primitive": "cube", "size": 0.32, "location": [0, 0, 0.96], "material": "mat-glow", "collection": "lantern" },
+    { "name": "lantern-roof", "primitive": "cone", "radius": 0.36, "radius_top": 0.04, "depth": 0.24, "segments": 4, "location": [0, 0, 1.24], "rotation_deg": [0, 0, 45], "material": "mat-stone-grey", "collection": "lantern" }
+  ],
+  "lights": [
+    { "name": "key-sun", "type": "SUN", "energy": 3.0, "rotation_deg": [50, 0, 30] }
+  ],
+  "camera": { "name": "review-cam", "location": [2.2, -2.2, 1.6], "look_at": [0, 0, 0.7], "lens": 50 }
+}
