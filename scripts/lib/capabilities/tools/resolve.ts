@@ -38,8 +38,8 @@ export function resolveToolOperations(
 
 /**
  * Report status of one operation (ADR-003 §5.6), derived from the tool detection and the
- * operation's effective evidence. Returns undefined when the profile says nothing about the
- * operation, so callers can omit it from reports.
+ * operation's effective evidence. Tool-level unavailability wins; otherwise returns undefined for
+ * an operation with no evidence at all. Callers decide which operations belong to the tool.
  */
 export function operationReportStatus(
   detection: { status: ToolDetectionStatus; availability?: ToolObservation["availability"] },

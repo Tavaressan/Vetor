@@ -509,6 +509,13 @@ Deno libraries.
 
 **Deliverables:** local discovery prototype and diagnostic report.
 
+**Status:** detection in `scripts/lib/capabilities/tools/` (#673); diagnostic in
+`scripts/tool-doctor.ts` (#674): passive by default, `--probe` for the version, `--verify` for the
+bounded per-operation check, `--json` for automation. It is a Deno script next to
+`scripts/execution-plan.ts` rather than a `vetor doctor` subcommand, because the Node installer
+package does not ship the Deno libraries and `vetor doctor` checks Vetor's own prerequisites. It
+does not read or write configuration and does not touch the executor registry or dispatch.
+
 ### Phase 3: Optional Adapter
 
 - Evaluate direct Python/CLI automation against the Blender MCP path.

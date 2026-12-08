@@ -50,6 +50,14 @@ command -v blender >/dev/null 2>&1 || echo "blender: not found in PATH"
 timeout 10 blender --version | head -1
 ```
 
+When the Vetor scripts are reachable from this skill (Vetor installed as a plugin), the Vetor tool
+diagnostic gives the same answer with standard states, and `--verify` adds a bounded check of each
+operation (no file written):
+
+```bash
+deno run --allow-read --allow-env --allow-run "$SKILL_DIR/../../scripts/tool-doctor.ts" --verify
+```
+
 Decide from the result:
 
 | Result | What to do |
