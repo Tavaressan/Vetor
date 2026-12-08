@@ -15,7 +15,6 @@ export const TOOL_OPERATION_IDS = [
   "3d.render.preview",
   "3d.asset.export.glb",
   "3d.asset.validate",
-  "web.scene.integrate",
 ] as const;
 export type ToolOperationId = (typeof TOOL_OPERATION_IDS)[number];
 
