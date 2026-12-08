@@ -1,163 +1,163 @@
 ---
 name: 3d-production
-description: Workflow portável de produção 3D — intake do pedido, análise de referências, decomposição em assets, checkpoints visuais, validação e entrega. Funciona sem Blender MCP e sem Blender instalado (fallback manual). Use /vetor:3d-production <pedido>.
+description: Portable 3D production workflow — task intake, reference analysis, asset breakdown, visual checkpoints, validation and delivery. Works without Blender MCP and even without Blender installed (manual fallback). Use /vetor:3d-production <request>.
 license: MIT
-compatibility: "Núcleo: ler, editar e rodar shell. Opcional: Blender local (CLI/Python), perguntas (fallback em shared/references/harness-capabilities.md)."
+compatibility: "Core: read, edit and run shell. Optional: local Blender (CLI/Python), questions (fallback in shared/references/harness-capabilities.md)."
 metadata:
   author: vitortavares
   version: "1.0.0"
 ---
 
-Você conduz uma tarefa de produção 3D do pedido até a entrega: entende o que precisa ser feito,
-divide em assets, escolhe o caminho de execução que **esta máquina** consegue cumprir, para em
-checkpoints visuais para revisão humana, valida o resultado e entrega com rastreabilidade.
+You take a 3D production task from request to delivery: understand what is needed, break it into
+assets, choose the execution path that **this machine** can actually carry out, stop at visual
+checkpoints for human review, validate the result and deliver it with traceability.
 
-Esta skill organiza o trabalho; ela não modela sozinha. A autoria de cena via Blender fica na skill
-`blender-authoring`, e a validação de arquivos glTF/GLB fica na skill `asset-validation`. Nada
-aqui depende de um harness específico, de Blender MCP ou de GPU.
+This skill organizes the work; it does not model on its own. Scene authoring through Blender
+belongs to the `blender-authoring` skill, and glTF/GLB file validation belongs to the
+`asset-validation` skill. Nothing here depends on a specific harness, on Blender MCP or on a GPU.
 
 ---
 
-## Sintaxe
+## Syntax
 
 ```
-/vetor:3d-production <pedido>
-/vetor:3d-production --plan-only <pedido>
+/vetor:3d-production <request>
+/vetor:3d-production --plan-only <request>
 ```
 
-- `<pedido>`: o que produzir (ex.: "lanterna de pedra low-poly para a cena do jardim").
-- `--plan-only`: para depois do passo 3 e entrega só o plano (assets, caminho, checkpoints).
+- `<request>`: what to produce (e.g. "low-poly stone lantern for the garden scene").
+- `--plan-only`: stop after step 3 and deliver only the plan (assets, path, checkpoints).
 
 ---
 
-## Referências
+## References
 
-> Paths relativos abaixo resolvem a partir do diretório desta própria skill (informado ao carregar,
-> ex. "Base directory for this skill: ..."), não do `cwd` de execução. Em comandos `bash`/`deno run`,
-> prefixe o path absoluto desse diretório ao caminho relativo antes de executar.
+> Relative paths below resolve from this skill's own directory (given when the skill is loaded,
+> e.g. "Base directory for this skill: ..."), not from the working directory. In `bash`/`deno run`
+> commands, prefix that absolute directory to the relative path before running it.
 
-- `../shared/references/harness-capabilities.md` — fallback de perguntas (§2.4) quando a sessão
-  não tem ferramenta de perguntas.
-- `references/review-checklist.md` — só no passo 6, checklist de revisão antes da entrega.
-- `references/example-run.md` — só quando precisar de um exemplo completo de execução.
+- `../shared/references/harness-capabilities.md` — fallback for questions (§2.4) when the session
+  has no question tool.
+- `references/review-checklist.md` — only in step 6, review checklist before delivery.
+- `references/example-run.md` — only when you need a complete example run.
 
 ---
 
-## O que um agente consegue e o que não consegue
+## What an agent can and cannot do
 
-Seja honesto com o usuário sobre isto antes de prometer resultado:
+Be honest with the user about this before promising a result:
 
-| Consegue, com Blender local | Não consegue apenas por prompt |
+| Can do, with local Blender | Cannot do from a prompt alone |
 |---|---|
-| Cena, coleções, câmeras, luzes e materiais por script | Escultura orgânica detalhada (rostos, criaturas, anatomia) |
-| Modelagem procedural, hard-surface simples, primitivas combinadas, modificadores | Topologia de animação de personagem e rig de qualidade de produção |
-| Montar cena com assets existentes (importar, posicionar, instanciar) | Texturas pintadas à mão ou fotogrametria |
-| Renders de revisão e exportação GLB | Julgar qualidade estética sem revisão humana |
+| Scene, collections, cameras, lights and materials by script | Detailed organic sculpting (faces, creatures, anatomy) |
+| Procedural modeling, simple hard-surface, combined primitives, modifiers | Character animation topology and production-quality rigs |
+| Assembling scenes from existing assets (import, place, instance) | Hand-painted textures or photogrammetry |
+| Review renders and GLB export | Judging aesthetic quality without human review |
 
-Para o que está na coluna da direita, o plano usa uma destas saídas: asset existente (biblioteca do
-projeto ou licença registrada), trabalho de um artista com entrega no formato combinado, ou um
-placeholder (blockout) declarado como placeholder. Nunca apresente um blockout como asset final.
+For anything in the right-hand column, the plan uses one of these: an existing asset (from the
+project library or with a recorded license), work from an artist delivered in an agreed format, or
+a placeholder (blockout) declared as a placeholder. Never present a blockout as a final asset.
 
 ---
 
-## Comportamento
+## Behavior
 
 ### 1. Intake
 
-Monte o **brief** a partir do pedido e do repositório. Procure antes de perguntar: specs em
-`docs/`, um manifesto de assets existente, a pasta de assets do runtime web e o README.
+Build the **brief** from the request and the repository. Look before asking: specs in `docs/`, an
+existing asset manifest, the web runtime's asset folder and the README.
 
-Campos do brief (contrato de entrada):
+Brief fields (input contract):
 
-| Campo | Obrigatório | Exemplo |
+| Field | Required | Example |
 |---|---|---|
-| Objetivo | sim | "lanterna decorativa para o caminho do jardim" |
-| Destino | sim | runtime web (Three.js / React Three Fiber), render estático, impressão |
-| Entregáveis | sim | `.blend` fonte, `.glb`, renders de revisão |
-| Referências | não | imagens, links, assets parecidos já no projeto |
-| Orçamento técnico | não | triângulos, materiais, tamanho do `.glb`, resolução de textura |
-| Escala e orientação | não | metros, eixo Y para cima no glTF |
-| Prazo de revisão | não | quem aprova cada checkpoint |
+| Goal | yes | "decorative lantern for the garden path" |
+| Target | yes | web runtime (Three.js / React Three Fiber), still render, print |
+| Deliverables | yes | source `.blend`, `.glb`, review renders |
+| References | no | images, links, similar assets already in the project |
+| Technical budget | no | triangles, materials, `.glb` size, texture resolution |
+| Scale and orientation | no | meters, Y up in glTF |
+| Review owner | no | who approves each checkpoint |
 
-Se faltar um campo obrigatório, pergunte (com a ferramenta de perguntas, ou pelo fallback de
-`harness-capabilities.md` §2.4), no máximo 3 perguntas por rodada. Para os opcionais, assuma o
-padrão abaixo e registre a suposição no plano:
+If a required field is missing, ask (with the question tool, or through the fallback in
+`harness-capabilities.md` §2.4), at most 3 questions per round. For optional fields, assume the
+defaults below and record the assumption in the plan:
 
-- unidade em metros, Y para cima no glTF exportado;
-- orçamento web: até 20 mil triângulos e 2 MB por `.glb` de objeto isolado;
-- texturas em potência de 2, até 2048 px.
+- meters as the unit, Y up in the exported glTF;
+- web budget: up to 20k triangles and 2 MB per `.glb` of a single object;
+- power-of-two textures, up to 2048 px.
 
-### 2. Análise de referências
+### 2. Reference analysis
 
-Para cada referência, registre o que ela define (forma, proporção, material, paleta, iluminação) e
-o que **não** define. Se não houver referência, diga isso no plano em vez de inventar uma.
-Imagens só são analisadas se a sessão consegue lê-las; caso contrário, peça uma descrição.
+For each reference, record what it defines (shape, proportion, material, palette, lighting) and
+what it does **not** define. If there is no reference, say so in the plan instead of inventing one.
+Images are analyzed only if the session can read them; otherwise, ask for a description.
 
-### 3. Decomposição e caminho de execução
+### 3. Breakdown and execution path
 
-1. Divida o pedido em assets e etapas. Cada asset recebe: nome estável (kebab-case), tipo
-   (objeto, material, cena, animação), caminho de autoria e critério de pronto.
-2. Verifique o que esta máquina consegue fazer, sem instalar nada:
+1. Split the request into assets and stages. Each asset gets a stable name (kebab-case), a type
+   (object, material, scene, animation), an authoring path and a definition of done.
+2. Check what this machine can do, without installing anything:
 
    ```bash
-   command -v blender >/dev/null 2>&1 && timeout 10 blender --version | head -1 || echo "blender: não encontrado"
+   command -v blender >/dev/null 2>&1 && timeout 10 blender --version | head -1 || echo "blender: not found"
    ```
 
-   Se o plugin Vetor estiver disponível, o diagnóstico de ferramentas do Vetor dá o mesmo resultado
-   com estados mais precisos (veja a skill `blender-authoring`).
-3. Escolha o caminho por asset e escreva no plano:
+   If the Vetor plugin is available, the Vetor tool diagnostic gives the same result with more
+   precise states (see the `blender-authoring` skill).
+3. Choose the path per asset and write it in the plan:
 
-   | Caminho | Quando |
+   | Path | When |
    |---|---|
-   | Blender local por script (`blender-authoring`) | Blender encontrado, versão compatível |
-   | Blender MCP | Só se a integração estiver configurada **e** verificada nesta sessão; nunca é requisito |
-   | Manual | Blender ausente, versão incompatível, ou asset fora do que o agente consegue (tabela acima) |
+   | Local Blender by script (`blender-authoring`) | Blender found, compatible version |
+   | Blender MCP | Only if the integration is configured **and** verified in this session; never a requirement |
+   | Manual | Blender missing, incompatible version, or asset outside what an agent can do (table above) |
 
-   No caminho **manual**, você entrega instruções passo a passo para um humano executar no Blender
-   (ou em outra ferramenta), com os nomes, medidas e parâmetros do plano, e retoma no checkpoint
-   quando o arquivo chegar.
+   On the **manual** path, you deliver step-by-step instructions for a person to carry out in
+   Blender (or another tool), with the names, measurements and parameters from the plan, and resume
+   at the checkpoint when the file arrives.
 
-Com `--plan-only`, entregue o plano aqui e pare.
+With `--plan-only`, deliver the plan here and stop.
 
-### 4. Produção com checkpoints visuais
+### 4. Production with visual checkpoints
 
-Siga a ordem e pare em cada checkpoint para revisão. Não avance sem aprovação explícita:
+Follow this order and stop at each checkpoint for review. Do not move on without explicit approval:
 
-1. **Blockout:** volumes e proporções com primitivas; um render de revisão de câmera fixa.
-2. **Forma:** geometria refinada dentro do orçamento; render de revisão do mesmo ângulo.
-3. **Materiais e luz:** materiais PBR nomeados; render de revisão.
-4. **Exportação:** `.glb` gerado a partir do `.blend` fonte.
+1. **Blockout:** volumes and proportions with primitives; one review render from a fixed camera.
+2. **Shape:** refined geometry within budget; review render from the same angle.
+3. **Materials and light:** named PBR materials; review render.
+4. **Export:** `.glb` generated from the source `.blend`.
 
-Cada checkpoint entrega: o arquivo fonte salvo com versão (`<asset>-v<NN>.blend`), o render de
-revisão (`renders/<asset>-<checkpoint>.png`) e um resumo curto do que mudou. Se render não for
-possível nesta máquina, diga isso e peça ao usuário um screenshot do arquivo aberto.
+Each checkpoint delivers: the versioned source file (`<asset>-v<NN>.blend`), the review render
+(`renders/<asset>-<checkpoint>.png`) and a short summary of what changed. If rendering is not
+possible on this machine, say so and ask the user for a screenshot of the open file.
 
-Nunca sobrescreva um arquivo fonte que você não criou nesta tarefa sem autorização explícita.
+Never overwrite a source file you did not create in this task without explicit authorization.
 
-### 5. Validação
+### 5. Validation
 
-Valide cada `.glb` com a skill `asset-validation` (validação estática, sem Blender). Um resultado
-`unavailable` ou `skipped` de qualquer checagem é reportado como tal: nunca como aprovado.
-A validação estática não substitui a revisão visual do passo 4.
+Validate each `.glb` with the `asset-validation` skill (static validation, no Blender). An
+`unavailable` or `skipped` result for any check is reported as such: never as approved. Static
+validation does not replace the visual review of step 4.
 
-### 6. Revisão e entrega
+### 6. Review and delivery
 
-Passe por `references/review-checklist.md` e entregue (contrato de saída):
+Go through `references/review-checklist.md` and deliver (output contract):
 
-- lista de arquivos produzidos, com caminho relativo ao repositório;
-- para cada asset: caminho de execução usado, versão do Blender (se usado), resultado da validação;
-- suposições feitas no intake e decisões tomadas nos checkpoints;
-- o que ficou pendente ou foi entregue como placeholder.
+- list of produced files, with paths relative to the repository;
+- for each asset: execution path used, Blender version (if used), validation result;
+- assumptions made at intake and decisions taken at checkpoints;
+- what is still pending or was delivered as a placeholder.
 
-Antes de propor commit, confira a política do projeto para arquivos binários grandes (`.blend`,
-texturas, renders). Na dúvida, não versione o binário e pergunte.
+Before proposing a commit, check the project's policy for large binary files (`.blend`, textures,
+renders). When in doubt, do not commit the binary and ask.
 
 ---
 
-## Restrições
+## Constraints
 
-- Não exija Blender MCP, GPU nem um harness específico; o fallback manual sempre existe.
-- Não instale nem atualize Blender ou add-ons.
-- Não marque checkpoint como aprovado sem resposta do usuário.
-- Não invente métricas de qualidade visual; números são só os medidos (triângulos, tamanho, etc.).
-- Não grave caminhos absolutos da máquina em arquivos versionados.
+- Do not require Blender MCP, a GPU or a specific harness; the manual fallback always exists.
+- Do not install or update Blender or add-ons.
+- Do not mark a checkpoint as approved without the user's answer.
+- Do not invent visual quality metrics; numbers are only what was measured (triangles, size, etc.).
+- Do not write absolute machine paths into committed files.

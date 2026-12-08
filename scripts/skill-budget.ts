@@ -5,7 +5,8 @@
 // o corpo mais as skills pré-carregadas via `skills:` no frontmatter.
 //
 // Obrigatória x sob demanda: obrigatória é a referência listada na seção `## Referências` sem
-// gatilho condicional ("quando", "se", "ao", "caso", "só", "somente", "apenas") no item que a cita;
+// gatilho condicional ("quando", "se", "ao", "caso", "só", "somente", "apenas"; em inglês "when",
+// "if", "only", "unless") no item que a cita;
 // é a lista que o modelo lê ao carregar a skill. Citação no corpo (num passo, numa tabela, numa
 // restrição) só é lida quando o fluxo chega lá, então é sob demanda. Referência listada assim por
 // uma obrigatória entra pela mesma regra.
@@ -44,7 +45,8 @@ export interface BudgetConfig {
 }
 
 // Fronteiras Unicode: `\b` do JavaScript trata "ó" como não-letra, e `\bsó\b` nunca casaria.
-const CONDITIONAL_RE = /(?<!\p{L})(?:quando|se|ao|caso|só|somente|apenas)(?!\p{L})/iu;
+const CONDITIONAL_RE =
+  /(?<!\p{L})(?:quando|se|ao|caso|só|somente|apenas|when|if|only|unless)(?!\p{L})/iu;
 const REFERENCE_RE = /([\w./-]*?)([\w-]+\.md)\b/g;
 const REFERENCES_HEADING_RE = /refer[êe]ncias|references/i;
 

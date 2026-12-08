@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertMatch } from "@std/assert";
 
-// Épico #668: as skills do piloto 3D são portáveis entre harnesses e não exigem Blender MCP.
-// Cada skill nova do piloto entra em PILOT_SKILLS quando é criada.
+// Epic #668: the 3D pilot skills are portable across harnesses and never require Blender MCP.
+// Each new pilot skill joins PILOT_SKILLS when it is created.
 
 const rootPath = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
 const read = (path: string) => Deno.readTextFileSync(`${rootPath}/${path}`);
@@ -16,13 +16,13 @@ function skillBundle(skill: string): string {
       if (entry.name.endsWith(".md")) files.push(`${dir}/references/${entry.name}`);
     }
   } catch {
-    // skill sem references/
+    // skill without references/
   }
   return files.map(read).join("\n");
 }
 
-// Ferramentas e variáveis que só existem num harness. Citar o nome do harness em prosa é
-// permitido; depender da ferramenta não.
+// Tools and variables that exist in one harness only. Naming a harness in prose is fine;
+// depending on its tools is not.
 const HARNESS_SPECIFIC = [
   /\bAgent\(/,
   /\bAskUserQuestion\b/,
@@ -33,7 +33,7 @@ const HARNESS_SPECIFIC = [
 ];
 
 for (const skill of PILOT_SKILLS) {
-  Deno.test(`${skill}: frontmatter com name igual ao diretório e compatibilidade declarada`, () => {
+  Deno.test(`${skill}: frontmatter name matches the directory and declares compatibility`, () => {
     const text = read(`skills/${skill}/SKILL.md`);
     const frontmatter = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
     assertMatch(frontmatter, new RegExp(`^name: ${skill}$`, "m"));
@@ -41,30 +41,30 @@ for (const skill of PILOT_SKILLS) {
     assertMatch(frontmatter, /^compatibility: .+/m);
   });
 
-  Deno.test(`${skill}: não depende de ferramenta exclusiva de um harness`, () => {
+  Deno.test(`${skill}: does not depend on a harness-specific tool`, () => {
     const bundle = skillBundle(skill);
     for (const pattern of HARNESS_SPECIFIC) {
-      assertEquals(pattern.test(bundle), false, `${skill} usa ${pattern}`);
+      assertEquals(pattern.test(bundle), false, `${skill} uses ${pattern}`);
     }
   });
 
-  Deno.test(`${skill}: Blender MCP nunca é requisito`, () => {
+  Deno.test(`${skill}: Blender MCP is never a requirement`, () => {
     const bundle = skillBundle(skill);
     for (const line of bundle.split("\n").filter((l) => /MCP/.test(l))) {
       assert(
-        !/(exige|requer|obrigatório|precisa d[eo]) .*Blender MCP/i.test(line) ||
-          /\b(não|nunca|sem)\b/i.test(line),
-        `${skill}: linha trata Blender MCP como requisito: ${line}`,
+        !/(requires?|required|must (use|have)|needs?) .*Blender MCP/i.test(line) ||
+          /\b(not|never|without)\b/i.test(line),
+        `${skill}: line treats Blender MCP as a requirement: ${line}`,
       );
     }
   });
 }
 
-Deno.test("3d-production: tem fallback manual, checkpoints, exemplo e checklist", () => {
+Deno.test("3d-production: has manual fallback, checkpoints, example and checklist", () => {
   const skill = read("skills/3d-production/SKILL.md");
   assertMatch(skill, /\*\*manual\*\*/);
   assertMatch(skill, /checkpoint/i);
-  assertMatch(skill, /Não consegue apenas por prompt/);
+  assertMatch(skill, /Cannot do from a prompt alone/);
   assert(skill.includes("references/review-checklist.md"));
   assert(skill.includes("references/example-run.md"));
   read("skills/3d-production/references/review-checklist.md");
