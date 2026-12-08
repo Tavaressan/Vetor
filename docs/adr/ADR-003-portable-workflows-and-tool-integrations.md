@@ -1,8 +1,8 @@
 # ADR-003: Portable Workflows and Capability-Based Tool Integrations
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
-- **Amended:** 2026-12-08 — Phase 0 contract alignment with ADR-002/A1 (#669)
+- **Amended:** 2026-12-08 — Phase 0 contract alignment with ADR-002/A1 (#669); Amendments A2 and A3 clarify the project-owned web 3D runtime boundary and remove the out-of-scope web operation
 - **Decision Owners:** Vetor Project
 - **Scope:** Skills, Tool Integrations, Capability Discovery, Cross-Harness Workflows
 - **Related:** [ADR-001](ADR-001-runtime-independence.md), [ADR-002](ADR-002-capability-based-execution-routing.md)
@@ -21,9 +21,10 @@ can explain how to use a tool, but instructions alone do not provide access to t
 it is installed, or establish that the current machine can perform the required operation.
 
 The initial motivating use case is a 3D production workflow for the Sakura Grove portfolio. It
-requires coordination between agent harnesses and tools such as Blender, Blender's Python API,
-optional MCP integrations, renderers, asset validators, and a web runtime based on Three.js /
-React Three Fiber.
+requires coordination between agent harnesses and authoring and validation tools such as Blender,
+Blender's Python API, optional MCP integrations, renderers, and asset validators. The portfolio's
+Three.js / React Three Fiber runtime is owned by the consuming project, as clarified in Amendments
+A2 and A3; it is not a Vetor tool integration.
 
 The same architectural problem applies to other domains: browser automation, design tools, CAD,
 audio/video production, containers, databases, and local development services.
@@ -266,8 +267,9 @@ Rules:
 ### 5.5 Operation Identifiers
 
 - Format: lowercase dot-separated segments, `^[a-z0-9]+(\.[a-z0-9-]+)+$`. The first segment is the
-  domain (`3d`, `web`), followed by the object and the action (`3d.scene.inspect`), with an optional
-  format qualifier last (`3d.asset.export.glb`).
+  domain (for this pilot, `3d`), followed by the object and the action (`3d.scene.inspect`), with an
+  optional format qualifier last (`3d.asset.export.glb`). Project-owned web runtime operations are
+  not Vetor tool operation identifiers (Amendments A2 and A3).
 - The list is closed in code (`TOOL_OPERATION_IDS`), like `CAPABILITY_NAMES`. Adding an id is an
   additive change. Renaming an id or changing its meaning requires a new id; removing one requires an
   amendment to this ADR.
@@ -295,9 +297,14 @@ as detected. Implemented in `scripts/lib/capabilities/tools/` (#673).
 ## 6. Initial Pilot: 3D Production
 
 The first domain will validate the architecture using a workflow that spans authoring, rendering,
-asset validation, and web integration.
+and asset validation. The consuming project's web runtime is explicitly outside Vetor's tool
+integration boundary (Amendments A2 and A3).
 
 ### 6.1 Candidate Workflow Capabilities
+
+The web runtime row from the initial concept is intentionally excluded: consuming-project
+integration remains project-owned under Amendments A2 and A3. The candidate capabilities below
+refer to workflows and tools within Vetor's scope.
 
 | Capability | Example operation | Potential provider |
 |---|---|---|
@@ -308,7 +315,10 @@ asset validation, and web integration.
 | Preview rendering | Produce review renders from defined cameras | Blender renderer |
 | Asset export | Export models and animations to GLB/glTF | Blender exporter |
 | Asset validation | Inspect file structure, materials, animations, and budgets | Validation scripts |
-| Web integration | Load and verify assets in a Three.js / React Three Fiber scene | Project runtime and browser tooling |
+
+The consuming project may load exported assets in its own web runtime. This is a project-owned
+integration and validation concern, not a candidate Vetor tool capability or adapter operation
+(Amendments A2 and A3).
 
 The table identifies candidate operations, not guaranteed features of a particular adapter.
 
@@ -341,8 +351,9 @@ Skill boundaries should be revised based on actual reuse. Avoid splitting skills
 
 ### 6.4 Pilot Capability Matrix
 
-Initial matrix for the Blender pilot (Phase 0 deliverable). "Verify check" is the bounded check of
-the `verify` tier (§5.4); operations without one stay at level `declared` even when Blender is found.
+Initial matrix for the Blender pilot (Phase 0 deliverable), limited to Vetor-owned tool operations
+in accordance with Amendments A2 and A3. "Verify check" is the bounded check of the `verify` tier
+(§5.4); operations without one stay at level `declared` even when Blender is found.
 
 | Operation | Meaning | CLI path (`blender`) | Harness capabilities | Verify check | MCP path |
 |---|---|---|---|---|---|
@@ -351,7 +362,6 @@ the `verify` tier (§5.4); operations without one stay at level `declared` even 
 | `3d.render.preview` | Render a small review image from a defined camera | Blender renderer (Cycles CPU works without GPU) | `terminal`, `filesystem` | None in the default probe: cost and GPU dependence vary by machine; measured by #675 | Same |
 | `3d.asset.export.glb` | Export models and animations to GLB | Bundled glTF exporter (`bpy.ops.export_scene.gltf`) | `terminal`, `filesystem` | Exporter operator is registered; no file written | Same |
 | `3d.asset.validate` | Static structure, metadata and budget checks of glTF/GLB | Vetor-owned Deno script (#672), not Blender | `terminal`, `filesystem` | Not a probe: covered by its own tests and fixtures | Not applicable |
-| `web.scene.integrate` | Load and verify an asset in the project's Three.js / React Three Fiber runtime | Project runtime and browser tooling | `browser` | Out of pilot discovery | Not applicable |
 
 Character and animation authoring (§6.1) are not in the pilot matrix: no `character-animation` skill
 is planned until the pilot shows reuse.
@@ -609,3 +619,98 @@ presumed and are resolved by the issue named, or by a later decision.
 | 7 | Should tool operations become task requirements that influence routing (for example, prefer an executor on a machine where Blender is verified)? | **Open, not presumed.** It would change the planner's inputs and needs an ADR-002 amendment and its own issue. Until then tool availability is reported, never used to gate or rank executors. |
 | 8 | Should tool observations be persisted (and expire with `maxAgeMs`), or always recomputed? | Open. The pilot recomputes per invocation and persists nothing. |
 | 9 | How can `3d.render.preview` be verified cheaply and portably (GPU, render engine, time budget)? | **Partly answered by #675:** 256 px, 8 samples, Cycles CPU took 8.3 s on a 4-core CPU without GPU (Blender 5.3.0), too slow for every `--verify`; the operation stays `declared` in the probe and is checked by rendering the real preview. Second machine pending (#677). |
+
+---
+
+## 14. Amendment A2: Project-Owned Web 3D Runtime Boundary
+
+**Date:** 2026-12-08
+**Motivation:** Clarify the boundary discovered while implementing the Sakura Grove portfolio pilot.
+
+### Decision
+
+Vetor is responsible for portable production workflows, local tool discovery and verification, and coordination through the existing harness and tool-integration contracts. It does **not** own or abstract the graphics runtime of a consuming project.
+
+For the Sakura Grove use case, responsibilities are divided as follows:
+
+| Responsibility | Owner |
+|---|---|
+| Discover Blender and report its locally observed availability/version | Vetor tool discovery |
+| Provide reusable 3D production, Blender authoring and asset-validation procedures | Vetor skills |
+| Coordinate a harness using those workflows and tools | Existing Vetor/harness integration |
+| Define the portfolio's scene graph, camera, lighting, shaders, interaction and render lifecycle | Portfolio project |
+| Integrate Three.js with React through React Three Fiber and optional Drei helpers | Portfolio project |
+| Load and validate exported assets in the actual web experience | Portfolio project, using portable validation guidance where useful |
+
+### Explicit consequences
+
+1. Three.js, React Three Fiber and Drei are project runtime dependencies, not Vetor tools or executors.
+2. Vetor will not introduce a `ThreeEngineAdapter`, a generic graphics-engine abstraction, or a second capability registry for this use case.
+3. The portfolio may organize its runtime behind project-local modules such as scene, camera, runtime and fallback components. These modules are internal application architecture, not Vetor adapter contracts.
+4. Blender remains an optional authoring tool. The web runtime must be able to consume exported glTF/GLB assets without requiring Blender to be installed on the visitor's machine.
+5. A future adapter is justified only if a concrete, reusable external-tool integration need emerges across projects or harnesses. Merely having a Three.js dependency does not establish that need.
+6. The existing `ToolDescriptor`, `ToolObservation`, operation identifiers and ADR-002 harness capability contracts remain unchanged. This amendment does not alter executor routing, authorization or planning.
+
+### Consequences for the Sakura Grove pilot
+
+The portfolio owns its Next.js client boundary, R3F Canvas lifecycle, scene components, camera journey controller, quality profiles, accessibility behavior and non-WebGL fallback. Vetor skills may guide asset authoring and validation, but must not prescribe or wrap the portfolio's internal scene architecture.
+
+This amendment narrows the interpretation of the original `web.scene.integrate` candidate in §6.1: it is a consuming-project workflow and validation concern, not a reason to add a Vetor-managed web graphics adapter.
+
+### Validation
+
+The initial checklist is superseded by Amendment A3's `Validation and ownership` section, which
+separates consuming-project checks from Vetor-owned automated checks.
+
+## 15. Amendment A3: Remove the Out-of-Scope Web Runtime Operation
+
+**Date:** 2026-12-08
+**Motivation:** Complete the operation contract cleanup required by Amendment A2. A2 assigned the
+consuming project's Three.js / React Three Fiber runtime to that project, but the original
+`web.scene.integrate` identifier remained in the closed Vetor operation list and pilot matrix.
+
+### Decision
+
+Remove `web.scene.integrate` from the Vetor tool-operation contract. This is an explicit, narrow
+exception to Amendment A2 §6, which had preserved the operation identifiers pending a follow-up
+decision. No replacement web-runtime operation is introduced.
+
+The following contract changes apply:
+
+1. Remove `web.scene.integrate` from `TOOL_OPERATION_IDS` and therefore from
+   `ToolOperationId`.
+2. Remove the corresponding row from the §6.4 pilot capability matrix.
+3. Treat loading, integrating, and validating assets in a consuming project's Three.js / React Three
+   Fiber runtime as project-owned workflow and validation concerns, not Vetor tool operations.
+4. Keep Blender discovery, Blender authoring, and static glTF/GLB asset validation within the Vetor
+   pilot scope.
+5. Do not add a web graphics adapter, engine abstraction, executor, or capability registry for this
+   use case.
+
+This amendment does not change `ToolDescriptor`, `ToolObservation`, harness capability contracts,
+authorization, execution planning, or executor routing. It does not remove or rename any other
+operation identifier.
+
+### Validation and ownership
+
+The original A2 checklist mixed checks owned by two repositories. The responsibilities are now
+explicitly separated:
+
+**Consuming-project validation (Sakura Grove repository):**
+
+- [ ] The portfolio scene runs without a Vetor runtime or daemon.
+- [ ] Three.js / React Three Fiber dependencies and scene implementation remain in the portfolio
+      repository.
+
+**Vetor validation (this repository):**
+
+- [ ] Blender discovery and asset workflows remain independent of any consuming-project web
+      graphics runtime. Automated architecture tests guard the tool capability modules against
+      importing Three.js / React Three Fiber runtime dependencies.
+- [ ] No web scene operation, graphics-engine adapter, executor type, or second capability registry
+      is introduced solely for Three.js. Automated contract tests guard the closed operation list
+      and the Vetor capability boundary.
+
+The consuming-project checks cannot be established by tests in this repository and must be verified
+in the consuming project. The Vetor checks are covered by
+`scripts/tests/adr-003-boundary_test.ts`.
