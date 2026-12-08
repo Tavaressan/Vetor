@@ -1,5 +1,6 @@
 import {
   CAPABILITY_NAMES,
+  type CapabilityClaim,
   type CapabilityName,
   type CapabilityState,
   type EffectiveCapability,
@@ -199,7 +200,8 @@ function rangeGroupMatches(version: Semver, expression: string): boolean {
   );
 }
 
-function versionSatisfiesRange(version: string, range: string): boolean {
+/** True when `version` (strict semver) is inside `range` (npm-style range subset). */
+export function versionSatisfiesRange(version: string, range: string): boolean {
   const parsedVersion = parseSemver(version);
   if (!parsedVersion) return false;
   const groups = range.split("||");
@@ -223,30 +225,38 @@ function isFresh(
     observedAt <= now && now - observedAt <= options.maxAgeMs;
 }
 
-function effectiveForCapability(
-  capability: CapabilityName,
-  descriptor: HarnessDescriptor,
-  observations: HarnessObservation[],
-  versionOutOfRange: boolean,
-): EffectiveCapability {
-  const claim = descriptor.declared[capability];
-  const claims: { state: CapabilityState; level: EvidenceLevel; source: string }[] = [];
+/** One piece of evidence about a capability or a tool operation. */
+export interface EvidenceClaim {
+  state: CapabilityState;
+  level: EvidenceLevel;
+  source: string;
+}
 
-  if (claim && claim.state !== "unknown" && !versionOutOfRange) {
-    claims.push({ state: claim.state, level: "declared", source: claim.source });
+/**
+ * Merges the declared claim and the observed claims of one key (a harness capability or a tool
+ * operation, ADR-003 §5.2). Higher evidence levels win; on a same-level conflict `unsupported`
+ * wins. `unknown` claims carry no evidence. The declared claim is ignored when the caller has
+ * found the observed version outside the declared range.
+ */
+export function mergeEvidence(
+  declared: CapabilityClaim | undefined,
+  observed: readonly EvidenceClaim[],
+  versionOutOfRange = false,
+): EffectiveCapability {
+  const claims: EvidenceClaim[] = [];
+
+  if (declared && declared.state !== "unknown" && !versionOutOfRange) {
+    claims.push({ state: declared.state, level: "declared", source: declared.source });
   }
-  for (const observation of observations) {
-    const evidence = observation.capabilities[capability];
-    if (evidence && evidence.state !== "unknown") {
-      claims.push({ state: evidence.state, level: evidence.level, source: evidence.source });
-    }
+  for (const evidence of observed) {
+    if (evidence.state !== "unknown") claims.push(evidence);
   }
 
   if (claims.length === 0) {
     return {
       state: "unknown",
       level: "declared",
-      sources: claim ? [claim.source] : [],
+      sources: declared ? [declared.source] : [],
     };
   }
 
@@ -273,6 +283,41 @@ function effectiveForCapability(
 }
 
 /**
+ * True when the newest versioned item is outside `range`. Items without a parseable timestamp
+ * count as the oldest. Returns false when no item carries a version.
+ */
+export function newestVersionOutOfRange(
+  items: readonly { observedAt: string; version?: string }[],
+  range: string,
+): boolean {
+  const versioned = items
+    .filter((item) => item.version !== undefined)
+    .map((item) => ({
+      observedAt: timestamp(item.observedAt) ?? Number.NEGATIVE_INFINITY,
+      version: item.version!,
+    }));
+  if (versioned.length === 0) return false;
+  const newest = Math.max(...versioned.map((item) => item.observedAt));
+  return versioned
+    .filter((item) => item.observedAt === newest)
+    .some((item) => !versionSatisfiesRange(item.version, range));
+}
+
+function effectiveForCapability(
+  capability: CapabilityName,
+  descriptor: HarnessDescriptor,
+  observations: HarnessObservation[],
+  versionOutOfRange: boolean,
+): EffectiveCapability {
+  const observed: EvidenceClaim[] = [];
+  for (const observation of observations) {
+    const evidence = observation.capabilities[capability];
+    if (evidence) observed.push(evidence);
+  }
+  return mergeEvidence(descriptor.declared[capability], observed, versionOutOfRange);
+}
+
+/**
  * Resolves the best evidence for each capability. Authorization is deliberately
  * separate; callers must filter executors using `authorizedExecutors`.
  */
@@ -296,21 +341,8 @@ export function resolveEffective(
   const freshObservations = observations.filter((observation) =>
     observation.executorId === descriptor.id && isFresh(observation, options, now)
   );
-  let versionOutOfRange = false;
-  if (descriptor.versionRange !== undefined) {
-    const versioned = freshObservations
-      .filter((observation) => observation.version !== undefined)
-      .map((observation) => ({
-        observedAt: timestamp(observation.observedAt) ?? Number.NEGATIVE_INFINITY,
-        version: observation.version!,
-      }));
-    if (versioned.length > 0) {
-      const newest = Math.max(...versioned.map((item) => item.observedAt));
-      versionOutOfRange = versioned
-        .filter((item) => item.observedAt === newest)
-        .some((item) => !versionSatisfiesRange(item.version, descriptor.versionRange!));
-    }
-  }
+  const versionOutOfRange = descriptor.versionRange !== undefined &&
+    newestVersionOutOfRange(freshObservations, descriptor.versionRange);
 
   return Object.fromEntries(
     CAPABILITY_NAMES.map((capability) => [

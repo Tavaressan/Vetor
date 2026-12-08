@@ -8,7 +8,8 @@
  *     [--attempt <N>] [--interactive] [--write-log]
  */
 
-import { discover, type Probe } from "./lib/capabilities/discovery.ts";
+import { discover } from "./lib/capabilities/discovery.ts";
+import { pathProbe } from "./lib/capabilities/path-probe.ts";
 import { CapabilityRegistry } from "./lib/capabilities/registry.ts";
 import { embeddedProfiles } from "./lib/capabilities/profiles/mod.ts";
 import type { HarnessObservation } from "./lib/capabilities/types.ts";
@@ -194,26 +195,6 @@ async function readOptionalFile(path: string): Promise<string | undefined> {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-
-function resolveExecutable(name: string): string | undefined {
-  const pathValue = Deno.env.get("PATH") ?? "";
-  const extensions = Deno.build.os === "windows"
-    ? (Deno.env.get("PATHEXT") ?? ".EXE;.CMD;.BAT").split(";")
-    : [""];
-  for (const directory of pathValue.split(Deno.build.os === "windows" ? ";" : ":")) {
-    for (const extension of extensions) {
-      const candidate = `${directory}/${name}${extension}`;
-      try {
-        if (Deno.statSync(candidate).isFile) return candidate;
-      } catch {
-        // A busca no PATH é passiva; diretórios inacessíveis não são candidatos.
-      }
-    }
-  }
-  return undefined;
-}
-
-const pathProbe: Probe = { resolveExecutable };
 
 function discoverPassively(): HarnessObservation[] {
   return embeddedProfiles.map((descriptor) => discover(descriptor, pathProbe));
