@@ -6,7 +6,7 @@ import { assert, assertEquals, assertMatch } from "@std/assert";
 const rootPath = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
 const read = (path: string) => Deno.readTextFileSync(`${rootPath}/${path}`);
 
-export const PILOT_SKILLS = ["3d-production"];
+export const PILOT_SKILLS = ["3d-production", "blender-authoring"];
 
 function skillBundle(skill: string): string {
   const dir = `skills/${skill}`;
@@ -69,4 +69,18 @@ Deno.test("3d-production: tem fallback manual, checkpoints, exemplo e checklist"
   assert(skill.includes("references/example-run.md"));
   read("skills/3d-production/references/review-checklist.md");
   read("skills/3d-production/references/example-run.md");
+});
+
+Deno.test("blender-authoring: scripts citados existem e a skill exige a versão mínima", () => {
+  const skill = read("skills/blender-authoring/SKILL.md");
+  for (const match of skill.matchAll(/`([a-z_]+\.py)\b/g)) {
+    read(`skills/blender-authoring/scripts/${match[1]}`);
+  }
+  assert(skill.includes("--factory-startup"));
+  assert(skill.includes("--python-exit-code 1"));
+  assert(skill.includes("--overwrite"));
+  assertMatch(
+    read("skills/blender-authoring/scripts/vetor_blender_common.py"),
+    /MIN_BLENDER_VERSION = \(4, 2, 0\)/,
+  );
 });
