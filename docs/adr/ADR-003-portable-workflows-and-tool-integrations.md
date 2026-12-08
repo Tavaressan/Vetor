@@ -659,11 +659,8 @@ This amendment narrows the interpretation of the original `web.scene.integrate` 
 
 ### Validation
 
-- [ ] The portfolio can run its scene without a Vetor runtime or daemon.
-- [ ] Three.js/R3F dependencies and scene code remain in the portfolio repository.
-- [ ] Blender discovery and asset workflows remain usable independently of the portfolio runtime.
-- [ ] No new registry, executor type or engine adapter is introduced solely for Three.js.
-
+The initial checklist is superseded by Amendment A3's `Validation and ownership` section, which
+separates consuming-project checks from Vetor-owned automated checks.
 
 ## 15. Amendment A3: Remove the Out-of-Scope Web Runtime Operation
 
