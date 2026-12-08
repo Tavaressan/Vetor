@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-08
+- **Amended:** 2026-12-08 — Phase 0 contract alignment with ADR-002/A1 (#669)
 - **Decision Owners:** Vetor Project
 - **Scope:** Skills, Tool Integrations, Capability Discovery, Cross-Harness Workflows
 - **Related:** [ADR-001](ADR-001-runtime-independence.md), [ADR-002](ADR-002-capability-based-execution-routing.md)
@@ -152,72 +153,142 @@ adequately provide.
 The architecture must not require Claude Code, Codex, OpenCode, Cursor, or Antigravity to adopt an
 identical internal tool API.
 
-## 5. Capability Descriptor
+## 5. Capability Model (aligned with ADR-002 Amendment A1)
 
-A capability describes an operation that a workflow can require. It must be independent of the
-provider or executable that implements it.
+The first draft of this section proposed a `CapabilityDescriptor` with a single `status` field
+(`declared | detected | verified | unavailable | degraded`) and a free `operations` list. Phase 0
+(#669) compared it with the contract that ADR-002 Amendment A1 actually implemented in
+`scripts/lib/capabilities/` and `scripts/lib/execution/`. The draft is **superseded** by the model
+below, which reuses the A1 types instead of introducing a competing registry.
 
-Illustrative TypeScript contract:
+### 5.1 Three Distinct Concepts
+
+| Concept | Example | Owned by | Contract |
+|---|---|---|---|
+| Harness capability | `terminal`, `filesystem`, `git`, `mcp`, `browser` | ADR-002 Capability Registry (unchanged) | `CapabilityName`, `HarnessDescriptor`, `HarnessObservation` in `scripts/lib/capabilities/types.ts` |
+| Tool | Blender (CLI access), Blender MCP (MCP access) | Static tool profile (this ADR) | `ToolDescriptor` (§5.3) |
+| Tool operation | `3d.scene.inspect`, `3d.asset.export.glb` | Declared by a tool profile, observed by a probe | `ToolOperationId` (§5.5) |
+
+Rules that follow from A1:
+
+1. **A tool is not an executor.** Tools are never registered in `CapabilityRegistry`, never listed in
+   `execution.authorizedExecutors`, and are not visible to `planExecution`. Registering Blender as a
+   `HarnessDescriptor` would make it a routing candidate and change dispatch, which this ADR does
+   not authorize.
+2. **Tool operations are not harness capabilities.** `CAPABILITY_NAMES` stays a closed list of what
+   an executor offers to every task (A1 §16.1). Tool operations are not added to it, and A1's removal
+   of `domains`/`operations` from `HarnessDescriptor` (deferred to ADR-002 Phase 5) is preserved.
+3. **`TaskProfile.operations` is a different field.** In `scripts/lib/execution/types.ts` it holds
+   derived, non-gating task kinds (`feat`, `fix`, …) taken from the issue title. Tool operation ids
+   never flow into it, and tool availability never gates routing (see open question 7).
+4. **A tool access path depends on harness capabilities, expressed with the existing type.** The
+   Blender CLI path needs the core capabilities `terminal` and `filesystem`; an MCP path needs `mcp`.
+   A tool profile lists them as `requiresHarness: CapabilityName[]`.
+5. **No second registry.** Tool profiles are static data exported from a module (like
+   `profiles/mod.ts`); queries are pure functions over profiles and observations. There is no
+   registration API, persistence or selection logic for tools.
+
+### 5.2 Reused A1 Primitives
+
+| A1 primitive (`scripts/lib/capabilities/`) | Reuse for tools |
+|---|---|
+| `EvidenceLevel` = `declared \| verified \| operational` | Same levels for each tool operation |
+| `CapabilityState` = `supported \| unsupported \| unknown` | Same states for each tool operation |
+| `CapabilityClaim { state, source }` (source mandatory) | Same shape for declared tool operations |
+| `HarnessObservation.installed`, `.version`, `.availability`, `.sideEffects` | Same fields and meaning in `ToolObservation` |
+| `resolveEffective` merge rules (`evidence.ts`): higher level wins, `unsupported` wins a same-level tie, declared claims are dropped when the newest observed version is outside `versionRange` | Same rules. The merge is generalized over the key type so both resolvers share one implementation |
+| `meetsEvidence(capability, mode)` | Usable unchanged on an effective tool operation |
+| Passive discovery without spawn; version probe opt-in with `sideEffects: "possible"` (A1 §16.4 Q2) | Same tiers for tools (§5.4) |
+
+### 5.3 Tool Profile and Observation Contract
 
 ```ts
-type CapabilityStatus =
-  | "declared"
-  | "detected"
-  | "verified"
-  | "unavailable"
-  | "degraded";
+import type {
+  CapabilityClaim,
+  CapabilityName,
+  CapabilityState,
+  EvidenceLevel,
+  HarnessObservation,
+} from "../types.ts";
 
-interface CapabilityDescriptor {
-  id: string;
+/** Static, declared profile of one access path to one tool. Never holds runtime state. */
+interface ToolDescriptor {
+  descriptorVersion: 1;
+  id: string; // kebab-case: "blender", later possibly "blender-mcp"
+  access: "cli" | "mcp";
+  command?: string; // executable name resolved in PATH; never an absolute path
+  versionRange?: string; // same semver-range semantics as HarnessDescriptor.versionRange
+  requiresHarness: CapabilityName[];
+  declared: Partial<Record<ToolOperationId, CapabilityClaim>>;
+}
+
+/** Result of one probe run. Immutable and never persisted in shared project state. */
+interface ToolObservation {
+  toolId: string;
+  observedAt: string; // ISO 8601
+  probe: "passive" | "version" | "verify";
+  installed?: boolean;
   version?: string;
-  status: CapabilityStatus;
-  source: {
-    kind: "native" | "mcp" | "cli" | "api" | "adapter" | "manual";
-    id: string;
-  };
-  operations: string[];
-  constraints?: {
-    platforms?: string[];
-    permissions?: string[];
-    resources?: string[];
-  };
-  evidence?: {
-    checkedAt?: string;
-    checkId?: string;
-    details?: string;
-  };
+  operations: Partial<
+    Record<ToolOperationId, {
+      state: CapabilityState;
+      level: Exclude<EvidenceLevel, "declared">;
+      source: string;
+    }>
+  >;
+  availability?: HarnessObservation["availability"];
+  failure?: { kind: "timeout" | "error" | "unparseable"; detail: string };
+  sideEffects: "none" | "possible";
 }
 ```
 
-This is a starting proposal, not an established implementation contract. The final schema must be
-aligned with ADR-002's capability model before code is introduced.
+The executable path is deliberately absent from both types: it is machine-local state (§7.2) and is
+shown only on explicit request by a diagnostic command, never stored.
 
-### 5.1 Capability State Semantics
+### 5.4 Verification Tiers and Evidence
 
-| State | Meaning |
+| Tier | Trigger | What runs | Evidence produced | `sideEffects` |
+|---|---|---|---|---|
+| passive | default | PATH lookup with `stat`, no spawn | `installed` | `none` |
+| version | explicit flag | `<command> --version`, bounded timeout | `version`, or `failure` | `possible` (A1 convention: a shim may install on first call) |
+| verify | explicit flag | a fixed, bounded check per operation, in background mode, with no file written outside a temporary directory | operation `level: "verified"` with source `probe:<tool>-verify@<n>` | `possible` |
+| operational | — | none in the pilot (same as A1) | — | — |
+
+Rules:
+
+- A version is taken only from the output of a real execution, never from a file or directory name.
+- Finding an executable or an endpoint never sets an operation to `verified`.
+- A probe that times out or errors after the executable was resolved yields a `failure` and never
+  yields `unsupported` for the operations: the cause is unknown.
+- Observations are computed per invocation. Persisting them, and therefore freshness via
+  `maxAgeMs`, is an open question (§13, question 8).
+
+### 5.5 Operation Identifiers
+
+- Format: lowercase dot-separated segments, `^[a-z0-9]+(\.[a-z0-9-]+)+$`. The first segment is the
+  domain (`3d`, `web`), followed by the object and the action (`3d.scene.inspect`), with an optional
+  format qualifier last (`3d.asset.export.glb`).
+- The list is closed in code (`TOOL_OPERATION_IDS`), like `CAPABILITY_NAMES`. Adding an id is an
+  additive change. Renaming an id or changing its meaning requires a new id; removing one requires an
+  amendment to this ADR.
+- Ids carry no version suffix. `descriptorVersion` versions the profile schema.
+
+### 5.6 Report Status Vocabulary
+
+The five states of the first draft remain useful for humans, but they are **derived for reporting**
+from A1 primitives and are never stored:
+
+| Report status | Derived from |
 |---|---|
-| declared | Configuration or metadata says the capability should exist |
-| detected | The tool, endpoint, or integration was found |
-| verified | A safe, bounded check confirmed the required operation |
-| unavailable | The capability cannot currently be used |
-| degraded | The capability exists but has a known limitation |
+| declared | The operation's effective claim is `supported` at level `declared` only |
+| detected | `installed: true` and a parsed `version` within `versionRange`; operations are still `declared` |
+| verified | The operation's effective claim is `supported` at level `verified` |
+| unavailable | `installed: false`, the effective state is `unsupported`, `availability.state` is `unavailable`, or the version is outside `versionRange` (reported as *incompatible*) |
+| degraded | `availability.state` is `degraded`, or a probe `failure` after the executable was resolved (reported as *probe failed*) |
 
-A capability must not be marked verified merely because a process exists or an MCP endpoint
-responds. Verification must be appropriate to the operation and must avoid destructive side effects.
-
-### 5.2 Capability Naming
-
-Capability identifiers should describe operations and use stable namespaced identifiers, for example:
-
-- 3d.scene.inspect
-- 3d.scene.edit
-- 3d.render.preview
-- 3d.asset.export.glb
-- 3d.asset.validate
-- web.scene.integrate
-
-These names are illustrative. A canonical naming convention and versioning policy must be defined
-before they become public contracts.
+At tool level, the discovery result uses the states requested by #673, each mapped to the table
+above: `not-installed` → unavailable, `incompatible` → unavailable, `probe-failed` → degraded,
+`available` → detected (or verified per operation after the verify tier).
 
 ## 6. Initial Pilot: 3D Production
 
@@ -265,6 +336,27 @@ The initial pilot may distribute a small set of skills:
 - asset-validation: export checks and runtime-readiness validation.
 
 Skill boundaries should be revised based on actual reuse. Avoid splitting skills prematurely.
+
+### 6.4 Pilot Capability Matrix
+
+Initial matrix for the Blender pilot (Phase 0 deliverable). "Verify check" is the bounded check of
+the `verify` tier (§5.4); operations without one stay at level `declared` even when Blender is found.
+
+| Operation | Meaning | CLI path (`blender`) | Harness capabilities | Verify check | MCP path |
+|---|---|---|---|---|---|
+| `3d.scene.inspect` | List objects, collections, materials, cameras and scene metadata | Blender Python (`bpy`) in background mode | `terminal`, `filesystem` | Import `bpy` and enumerate the factory-startup scene | Only if #675 recommends it; needs `mcp` |
+| `3d.scene.edit` | Create or modify objects, materials, lights and cameras | `bpy` in background mode | `terminal`, `filesystem` | Create and delete a mesh in the in-memory factory scene; nothing is saved | Same |
+| `3d.render.preview` | Render a small review image from a defined camera | Blender renderer (Cycles CPU works without GPU) | `terminal`, `filesystem` | None in the default probe: cost and GPU dependence vary by machine; measured by #675 | Same |
+| `3d.asset.export.glb` | Export models and animations to GLB | Bundled glTF exporter (`bpy.ops.export_scene.gltf`) | `terminal`, `filesystem` | Exporter operator is registered; no file written | Same |
+| `3d.asset.validate` | Static structure, metadata and budget checks of glTF/GLB | Vetor-owned Deno script (#672), not Blender | `terminal`, `filesystem` | Not a probe: covered by its own tests and fixtures | Not applicable |
+| `web.scene.integrate` | Load and verify an asset in the project's Three.js / React Three Fiber runtime | Project runtime and browser tooling | `browser` | Out of pilot discovery | Not applicable |
+
+Character and animation authoring (§6.1) are not in the pilot matrix: no `character-animation` skill
+is planned until the pilot shows reuse.
+
+Minimum Blender version: the profile declares a `versionRange`; scripts must also check
+`bpy.app.version` at run time and fail explicitly below the minimum. The supported range is
+whatever the pilot actually tested, recorded by #675 and #677, not assumed here.
 
 ## 7. Cross-Machine Portability
 
@@ -330,6 +422,21 @@ The following rules apply:
 For the initial Blender pilot, local-only access is the default. Network exposure or remote control
 requires a separate explicit security decision.
 
+### 8.1 Pilot Security Checklist
+
+Each pilot deliverable that runs or probes a tool is reviewed against this list:
+
+- [ ] Discovery is passive by default; any spawn is behind an explicit flag and has a timeout.
+- [ ] No probe writes outside a temporary directory, opens a network port or saves a `.blend` file.
+- [ ] Scripts executed inside Blender are fixed files from the repository or the skill, never
+      text built from untrusted input; parameters are passed as arguments and validated.
+- [ ] Destructive or overwriting operations on source files require an explicit flag and keep a
+      backup.
+- [ ] No executable path, machine-local endpoint or credential is written to committed files or
+      persistent logs.
+- [ ] Missing tools produce an explicit "unavailable" result, never a silent success.
+- [ ] An MCP integration, if adopted, is local-only by default and documents what code it can run.
+
 ## 9. Relationship with ADR-001 and ADR-002
 
 ### 9.1 ADR-001: Runtime Independence
@@ -343,8 +450,9 @@ for another runtime.
 
 ### 9.2 ADR-002: Capability-Based Execution Routing
 
-This ADR supplies candidate capability requirements and provider metadata to the capability model
-described in ADR-002.
+This ADR extends the capability model of ADR-002 with tool profiles and tool operations that reuse
+its A1 types (§5). It does not feed them into routing: the planner, the task profiler and the
+executor registry keep their current inputs and outputs.
 
 Responsibilities remain distinct:
 
@@ -357,6 +465,13 @@ Responsibilities remain distinct:
 This ADR does not implement or replace the Capability Registry, Task Profiler, Execution Planner,
 Coordinator, or existing delegation contracts.
 
+Concretely, the pilot leaves these files' behavior unchanged: `scripts/lib/capabilities/registry.ts`,
+`scripts/lib/capabilities/profiles/`, `scripts/lib/execution/` (task profiler, matcher, scorer,
+planner, policy, fallback, routing log), `scripts/execution-plan.ts`, `delegation-runtime.ts`,
+`scripts/lib/orchestrator/` and the coordinator skill. The only change allowed in
+`scripts/lib/capabilities/evidence.ts` is generalizing the merge over the key type (§5.2), with the
+existing tests passing unchanged.
+
 ## 10. Implementation Plan
 
 ### Phase 0: Contract Alignment
@@ -367,6 +482,12 @@ Coordinator, or existing delegation contracts.
 - Produce a small capability matrix for the Blender pilot.
 
 **Deliverables:** refined contract, integration matrix, security checklist.
+
+**Status:** done in #669: contract in §5, matrix in §6.4, checklist in §8.1. The existing discovery
+mechanisms to reuse are the passive PATH probe of `scripts/execution-plan.ts` and the merge rules of
+`scripts/lib/capabilities/evidence.ts`. The installer (`cli/`) and `vetor doctor` check Vetor's own
+prerequisites and are not reused for tool discovery, because the Node CLI package does not ship the
+Deno libraries.
 
 ### Phase 1: Portable Workflow Pilot
 
@@ -463,15 +584,17 @@ preserves user choice and supports incremental adoption.
 
 ## 13. Open Questions
 
-1. Should capability descriptors be implemented directly as an extension of ADR-002's types, or
-   should tool-provider metadata remain a separate structure referenced by those types?
-2. Which discovery checks can be shared across operating systems without introducing false positives?
-3. Should the first Blender adapter expose a narrow operation set or a generic script-execution
-   operation? The security and auditability trade-off must be evaluated.
-4. Which asset metadata should be standardized for validation across Blender and the web runtime?
-5. What is the preferred artifact strategy for large .blend, texture, and render files across
-   multiple machines?
-6. Which harnesses provide sufficiently stable native MCP configuration to avoid a Vetor-managed
-   adapter?
+Status after Phase 0 (#669). "Decided" items are part of the contract in §5; the rest are not
+presumed and are resolved by the issue named, or by a later decision.
 
-These questions must be resolved through the pilot rather than assumed in advance.
+| # | Question | Status |
+|---|---|---|
+| 1 | Should capability descriptors extend ADR-002's types, or should tool metadata be a separate structure referencing them? | **Decided:** separate `ToolDescriptor`/`ToolObservation` built from A1 primitives (§5.2–5.3); `HarnessDescriptor` and `CAPABILITY_NAMES` unchanged. |
+| 2 | Which discovery checks can be shared across operating systems without false positives? | **Partly decided:** PATH resolution without spawn and an opt-in `--version` probe with timeout (§5.4). Searching default install locations outside PATH (macOS app bundle, Windows Program Files, Flatpak/Snap) stays open until tested on those systems (#673, #677). |
+| 3 | Should the first Blender adapter expose a narrow operation set or generic script execution? | Open, answered by the spike #675. The pilot CLI path runs only fixed scripts (§8.1). |
+| 4 | Which asset metadata should be standardized for validation across Blender and the web runtime? | Open, answered by #672 for static glTF/GLB checks. |
+| 5 | What is the preferred artifact strategy for large `.blend`, texture and render files across machines? | Open, answered by #678 without applying LFS or storage changes in this repository. |
+| 6 | Which harnesses provide sufficiently stable native MCP configuration to avoid a Vetor-managed adapter? | Open, answered by #675. |
+| 7 | Should tool operations become task requirements that influence routing (for example, prefer an executor on a machine where Blender is verified)? | **Open, not presumed.** It would change the planner's inputs and needs an ADR-002 amendment and its own issue. Until then tool availability is reported, never used to gate or rank executors. |
+| 8 | Should tool observations be persisted (and expire with `maxAgeMs`), or always recomputed? | Open. The pilot recomputes per invocation and persists nothing. |
+| 9 | How can `3d.render.preview` be verified cheaply and portably (GPU, render engine, time budget)? | Open, measured by #675; until then the operation stays `declared`. |
