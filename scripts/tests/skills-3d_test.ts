@@ -6,7 +6,7 @@ import { assert, assertEquals, assertMatch } from "@std/assert";
 const rootPath = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
 const read = (path: string) => Deno.readTextFileSync(`${rootPath}/${path}`);
 
-export const PILOT_SKILLS = ["3d-production", "blender-authoring"];
+export const PILOT_SKILLS = ["3d-production", "blender-authoring", "asset-validation"];
 
 function skillBundle(skill: string): string {
   const dir = `skills/${skill}`;
@@ -83,4 +83,14 @@ Deno.test("blender-authoring: cited scripts exist and the skill enforces the min
     read("skills/blender-authoring/scripts/vetor_blender_common.py"),
     /MIN_BLENDER_VERSION = \(4, 2, 0\)/,
   );
+});
+
+Deno.test("asset-validation: every flag the skill cites exists in the validator", () => {
+  const skill = read("skills/asset-validation/SKILL.md");
+  const validator = read("skills/asset-validation/scripts/validate-gltf.ts");
+  const flags = [...skill.matchAll(/(--(?:max-[a-z-]+|json|external-validator))\b/g)].map((m) =>
+    m[1]
+  );
+  assert(flags.length >= 5);
+  for (const flag of new Set(flags)) assert(validator.includes(`"${flag}"`), flag);
 });
