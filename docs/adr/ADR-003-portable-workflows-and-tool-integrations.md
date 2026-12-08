@@ -266,7 +266,7 @@ Rules:
 
 ### 5.5 Operation Identifiers
 
-- Format: lowercase dot-separated segments, `^[a-z0-9]+(\\.[a-z0-9-]+)+$`. The first segment is the
+- Format: lowercase dot-separated segments, `^[a-z0-9]+(\.[a-z0-9-]+)+$`. The first segment is the
   domain (for this pilot, `3d`), followed by the object and the action (`3d.scene.inspect`), with an
   optional format qualifier last (`3d.asset.export.glb`). Project-owned web runtime operations are
   not Vetor tool operation identifiers (Amendments A2 and A3).
@@ -664,6 +664,7 @@ This amendment narrows the interpretation of the original `web.scene.integrate` 
 - [ ] Blender discovery and asset workflows remain usable independently of the portfolio runtime.
 - [ ] No new registry, executor type or engine adapter is introduced solely for Three.js.
 
+
 ## 15. Amendment A3: Remove the Out-of-Scope Web Runtime Operation
 
 **Date:** 2026-12-08
@@ -716,4 +717,3 @@ explicitly separated:
 The consuming-project checks cannot be established by tests in this repository and must be verified
 in the consuming project. The Vetor checks are covered by
 `scripts/tests/adr-003-boundary_test.ts`.
-
