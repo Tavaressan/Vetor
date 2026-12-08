@@ -21,7 +21,7 @@ const CAPABILITY_NAME_SET: ReadonlySet<string> = new Set(CAPABILITY_NAMES);
  * ||). A validação completa de semver/range fica a cargo de consumidores que
  * precisem comparar versões; aqui garantimos apenas que o campo não é lixo.
  */
-function isParseableVersionRange(value: string): boolean {
+export function isParseableVersionRange(value: string): boolean {
   if (value.trim().length === 0) return false;
   // Aceita tokens típicos de semver/ranges: 1.2.3, >=1.0.0 <2.0.0, ^1.2, ~2, 1.x, *
   return /^[0-9A-Za-z.*xX^~<>=|,\-\s+]+$/.test(value) &&

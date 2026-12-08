@@ -281,14 +281,16 @@ from A1 primitives and are never stored:
 | Report status | Derived from |
 |---|---|
 | declared | The operation's effective claim is `supported` at level `declared` only |
-| detected | `installed: true` and a parsed `version` within `versionRange`; operations are still `declared` |
+| detected | `installed: true`, with no version probe (`found`) or with a parsed `version` within `versionRange` (`available`); operations are still `declared` |
 | verified | The operation's effective claim is `supported` at level `verified` |
 | unavailable | `installed: false`, the effective state is `unsupported`, `availability.state` is `unavailable`, or the version is outside `versionRange` (reported as *incompatible*) |
 | degraded | `availability.state` is `degraded`, or a probe `failure` after the executable was resolved (reported as *probe failed*) |
 
 At tool level, the discovery result uses the states requested by #673, each mapped to the table
 above: `not-installed` → unavailable, `incompatible` → unavailable, `probe-failed` → degraded,
-`available` → detected (or verified per operation after the verify tier).
+`available` → detected (or verified per operation after the verify tier). Passive discovery alone
+adds a fifth state, `found`: the executable is in PATH but no version was probed; it also reports
+as detected. Implemented in `scripts/lib/capabilities/tools/` (#673).
 
 ## 6. Initial Pilot: 3D Production
 
