@@ -240,3 +240,23 @@ Deno.test({
     }
   },
 });
+
+// Issue #677: environment differences must not produce a false capability.
+Deno.test("an executable named blender that is not Blender is never available or verified", async () => {
+  const impostor = fakeRun(
+    exited("usage: blender [options]\n"),
+    exited(verifyLine(ALL_OK)),
+  );
+  const tool = await blender("verify", true, impostor.run);
+  assertEquals(tool.status, "probe-failed");
+  assertEquals(impostor.calls.length, 1, "verify must not run after a failed version probe");
+  assert(tool.operations.every((o) => o.status === "degraded"));
+});
+
+Deno.test("a Blender version below the profile range is never verified, even if verify would pass", async () => {
+  const old = fakeRun(exited("Blender 4.1.1\n"), exited(verifyLine(ALL_OK)));
+  const tool = await blender("verify", true, old.run);
+  assertEquals(tool.status, "incompatible");
+  assertEquals(old.calls.length, 1, "verify must not run on an incompatible version");
+  assert(tool.operations.every((o) => o.status === "unavailable"));
+});

@@ -19,3 +19,6 @@ node_modules/
 # nem commitar o conteúdo sincronizado (issue #255, redespacho).
 cli/templates/*
 !cli/templates/.gitkeep
+
+# Python bytecode written when Blender imports the blender-authoring helpers
+__pycache__/
