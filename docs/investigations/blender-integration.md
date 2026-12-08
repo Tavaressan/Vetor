@@ -85,14 +85,14 @@ headless operation.
 | Step | Status |
 |---|---|
 | Downloaded the official Blender 5.3.1 and 4.5.17 LTS Linux builds and verified their SHA-256 checksums | done |
-| Ran Blender (CLI path) | **not executed:** running the downloaded binary was blocked by this session's permission policy |
+| Ran the downloaded builds | **not executed:** blocked by this session's permission policy |
+| Ran Blender 5.3.0 (Arch package `blender 17:5.3.0-1`, `/usr/bin/blender`), CLI path | **done**, see §4.4 |
 | Installed and ran either MCP server | **not executed:** needs a GUI Blender and an MCP client configured on the machine |
 | Read the community server's README | done (primary source) |
 | Read the official server's page on blender.org | **failed:** HTTP 403 to automated fetches; secondary sources used instead |
 
-So the comparison below is **document- and design-based**. The CLI path's code paths are covered by
-unit tests and a fake-executable end-to-end test (#674), not by a real Blender run. §7 lists what a
-real run must confirm.
+So the CLI path was **run for real on one machine and one Blender version (5.3.0)**; the MCP path is
+**document-based**. §7 lists what is still unconfirmed.
 
 ## 4. Evidence
 
@@ -157,7 +157,25 @@ Queried through Context7's public API (`/api/v1/search`, `/api/v1/<library>`):
   `bpy.ops.export_scene.gltf` is defined in `addons_core/io_scene_gltf2`, a core add-on.
 - **[Not verified]** Context7 returned no snippet for the exporter parameters `export_format`,
   `export_yup`, `export_apply` and `use_selection`, nor for the `--python-exit-code` command-line
-  flag; a real run (§7) must confirm them.
+  flag; the real run in §4.4 exercised them on Blender 5.3.0 (export succeeded, exit codes propagated).
+
+### 4.4 Real run of the CLI path (2026-12-08)
+
+Machine: Linux x86_64 (kernel 7.3.6), 4 CPU cores, 5 GB RAM, no GPU. Blender 5.3.0 from the
+distribution package. Outputs written to a temporary directory only.
+
+| Step | Command | Result |
+|---|---|---|
+| Version probe | `tool-doctor.ts --probe` | `blender 5.3.0 — available`; operations `detected` |
+| Verify probe | `tool-doctor.ts --verify --json` | 5.8 s; inspect, edit and export GLB `verified`; render preview stays `declared` |
+| Integration test | `VETOR_TEST_BLENDER=/usr/bin/blender deno test -A scripts/tests/blender-authoring_test.ts` | 2 passed (build → refuse overwrite → inspect → export → verify), 8 s |
+| Build | `build_scene.py --spec examples/lantern.json` | 4 objects, 2 materials, 1 light, camera; 91 KB `.blend` |
+| Preview | `render_preview.py --resolution 256 --samples 8` | Cycles CPU, 8.3 s wall, 34 KB PNG; the lantern is recognizable |
+| Export | `export_glb.py` | 7,144-byte GLB |
+| Validate | `validate-gltf.ts --max-triangles 5000 --max-materials 8` | passed: 4 meshes, 80 triangles, 2 materials |
+
+- **[Fact]** The four operations work headless on 5.3.0 with `--factory-startup`; the glTF
+  exporter is available without enabling anything.
 
 ## 5. Comparison
 
@@ -167,7 +185,7 @@ Queried through Context7's public API (`/api/v1/search`, `/api/v1/<library>`):
 | Create/edit objects and materials | `build_scene.py` from a validated declarative spec | Through code execution |
 | Render preview | `render_preview.py` (Cycles CPU by default) | `look`/render tools, on the live scene |
 | Export GLB | `export_glb.py` | Through code execution |
-| Works headless / in CI / over SSH | Yes, by design (`--background`) **[Not verified]** at run time | Not documented; GUI workflow |
+| Works headless / in CI / over SSH | Yes: every script ran with `--background --factory-startup` (§4.4) | Not documented; GUI workflow |
 | Acts on the scene the user has open | No: works on files | **Yes**: the main advantage |
 | Portability across harnesses | Needs only a shell; same commands everywhere | Needs native MCP support and per-client config; supported by all Vetor harnesses |
 | Discovery and diagnostics | `tool-doctor` passive, `--probe`, `--verify` | MCP endpoint and add-on state; a reachable endpoint does not prove operations (ADR-003 §5.1) |
@@ -189,22 +207,23 @@ Queried through Context7's public API (`/api/v1/search`, `/api/v1/<library>`):
 - **Q6 (which harnesses have stable enough native MCP configuration?):** the ones Vetor supports
   (Claude Code, Codex, OpenCode, Cursor, Antigravity) all have documented native setup for the
   community server; no Vetor-managed adapter is needed for them.
-- **Q9 (cheap, portable verification of `3d.render.preview`):** not measured. The defaults
-  (256 px, 8 samples, Cycles CPU) are the cheapest portable candidate. Keep the operation
-  `declared` until a real run records its time on at least two machines (#677).
+- **Q9 (cheap, portable verification of `3d.render.preview`):** measured once: 256 px, 8 samples,
+  Cycles CPU took 8.3 s wall time on a 4-core CPU with 5 GB RAM and no GPU (§4.4). That is too
+  slow to run inside every `--verify`, so the operation stays `declared` in the verify probe and is
+  checked by rendering the actual preview when a task needs one. A second machine's timing is
+  still missing (#677).
 - **For the skills:** `3d-production` already allows "Blender MCP — only if configured **and**
   verified in this session; never a requirement". No change is needed.
 
 ## 7. Limitations and what a real run must confirm
 
-- No Blender process was run in this session (blocked by its permission policy), so these are
-  untested at run time: the `bpy` calls of the scripts on 4.2/4.5/5.x, the time of a preview render
-  on a CPU-only machine, and whether `--factory-startup` enables the glTF exporter in every version.
+- Only Blender 5.3.0 on one Linux machine was run (§4.4). The scripts' `bpy` calls on 4.2 and 4.5,
+  and on macOS or Windows, are untested; the downloaded 4.5.17 build could not be run here.
 - Neither MCP server was installed; the comparison of the MCP path relies on documentation. The
   official server's details come from secondary sources because blender.org refused the fetch.
 - Headless behavior of both servers is unknown, not disproven.
-- Running the procedure in §3.1 and §3.2 on the two machines of #677 closes these gaps; if the CLI
-  path fails there, this recommendation must be revisited.
+- Running the procedure in §3.1 and §3.2 on the second machine of #677 closes these gaps; if the
+  CLI path fails there, this recommendation must be revisited.
 
 ## 8. Sources
 
