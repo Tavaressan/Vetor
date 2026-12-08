@@ -704,13 +704,14 @@ explicitly separated:
 
 **Vetor validation (this repository):**
 
-- [ ] Blender discovery and asset workflows remain independent of any consuming-project web
+- [x] Blender discovery and asset workflows remain independent of any consuming-project web
       graphics runtime. Automated architecture tests guard the tool capability modules against
       importing Three.js / React Three Fiber runtime dependencies.
-- [ ] No web scene operation, graphics-engine adapter, executor type, or second capability registry
+- [x] No web scene operation, graphics-engine adapter, executor type, or second capability registry
       is introduced solely for Three.js. Automated contract tests guard the closed operation list
       and the Vetor capability boundary.
 
 The consuming-project checks cannot be established by tests in this repository and must be verified
 in the consuming project. The Vetor checks are covered by
-`scripts/tests/adr-003-boundary_test.ts`.
+`scripts/tests/adr-003-boundary_test.ts`, which recognizes bare, `npm:`, `jsr:`, CDN and dynamic
+imports, and the `deno.json` import map.
