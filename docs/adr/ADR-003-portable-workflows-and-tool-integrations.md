@@ -609,3 +609,48 @@ presumed and are resolved by the issue named, or by a later decision.
 | 7 | Should tool operations become task requirements that influence routing (for example, prefer an executor on a machine where Blender is verified)? | **Open, not presumed.** It would change the planner's inputs and needs an ADR-002 amendment and its own issue. Until then tool availability is reported, never used to gate or rank executors. |
 | 8 | Should tool observations be persisted (and expire with `maxAgeMs`), or always recomputed? | Open. The pilot recomputes per invocation and persists nothing. |
 | 9 | How can `3d.render.preview` be verified cheaply and portably (GPU, render engine, time budget)? | **Partly answered by #675:** 256 px, 8 samples, Cycles CPU took 8.3 s on a 4-core CPU without GPU (Blender 5.3.0), too slow for every `--verify`; the operation stays `declared` in the probe and is checked by rendering the real preview. Second machine pending (#677). |
+
+
+---
+
+## 14. Amendment A2: Project-Owned Web 3D Runtime Boundary
+
+**Date:** 2026-12-08  
+**Motivation:** Clarify the boundary discovered while implementing the Sakura Grove portfolio pilot.
+
+### Decision
+
+Vetor is responsible for portable production workflows, local tool discovery and verification, and coordination through the existing harness and tool-integration contracts. It does **not** own or abstract the graphics runtime of a consuming project.
+
+For the Sakura Grove use case, responsibilities are divided as follows:
+
+| Responsibility | Owner |
+|---|---|
+| Discover Blender and report its locally observed availability/version | Vetor tool discovery |
+| Provide reusable 3D production, Blender authoring and asset-validation procedures | Vetor skills |
+| Coordinate a harness using those workflows and tools | Existing Vetor/harness integration |
+| Define the portfolio's scene graph, camera, lighting, shaders, interaction and render lifecycle | Portfolio project |
+| Integrate Three.js with React through React Three Fiber and optional Drei helpers | Portfolio project |
+| Load and validate exported assets in the actual web experience | Portfolio project, using portable validation guidance where useful |
+
+### Explicit consequences
+
+1. Three.js, React Three Fiber and Drei are project runtime dependencies, not Vetor tools or executors.
+2. Vetor will not introduce a `ThreeEngineAdapter`, a generic graphics-engine abstraction, or a second capability registry for this use case.
+3. The portfolio may organize its runtime behind project-local modules such as scene, camera, runtime and fallback components. These modules are internal application architecture, not Vetor adapter contracts.
+4. Blender remains an optional authoring tool. The web runtime must be able to consume exported glTF/GLB assets without requiring Blender to be installed on the visitor's machine.
+5. A future adapter is justified only if a concrete, reusable external-tool integration need emerges across projects or harnesses. Merely having a Three.js dependency does not establish that need.
+6. The existing `ToolDescriptor`, `ToolObservation`, operation identifiers and ADR-002 harness capability contracts remain unchanged. This amendment does not alter executor routing, authorization or planning.
+
+### Consequences for the Sakura Grove pilot
+
+The portfolio owns its Next.js client boundary, R3F Canvas lifecycle, scene components, camera journey controller, quality profiles, accessibility behavior and non-WebGL fallback. Vetor skills may guide asset authoring and validation, but must not prescribe or wrap the portfolio's internal scene architecture.
+
+This amendment narrows the interpretation of the original `web.scene.integrate` candidate in §6.1: it is a consuming-project workflow and validation concern, not a reason to add a Vetor-managed web graphics adapter.
+
+### Validation
+
+- [ ] The portfolio can run its scene without a Vetor runtime or daemon.
+- [ ] Three.js/R3F dependencies and scene code remain in the portfolio repository.
+- [ ] Blender discovery and asset workflows remain usable independently of the portfolio runtime.
+- [ ] No new registry, executor type or engine adapter is introduced solely for Three.js.
