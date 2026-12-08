@@ -40,6 +40,8 @@ belongs to the `blender-authoring` skill, and glTF/GLB file validation belongs t
   has no question tool.
 - `references/review-checklist.md` — only in step 6, review checklist before delivery.
 - `references/example-run.md` — only when you need a complete example run.
+- `references/project-sync.md` — only when the project is edited on more than one machine, or
+  when deciding what to version (Git, LFS, storage) and how to resolve binary conflicts.
 
 ---
 
