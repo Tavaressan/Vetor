@@ -30,8 +30,10 @@ Deno.test("issue #568: o compatibility de toda skill declara só o núcleo como 
     if (!entry.isDirectory || entry.name === "shared") continue;
     const skill = await read(`skills/${entry.name}/SKILL.md`);
     const compatibility = skill.match(/^compatibility: (.*)$/m)?.[1] ?? "";
+    // Portuguese and English forms of the same contract (content is migrating to English).
     assert(
-      compatibility.startsWith('"Núcleo: ler, editar e rodar shell.'),
+      compatibility.startsWith('"Núcleo: ler, editar e rodar shell.') ||
+        compatibility.startsWith('"Core: read, edit and run shell.'),
       `${entry.name}: compatibility fora do contrato: ${compatibility}`,
     );
   }
