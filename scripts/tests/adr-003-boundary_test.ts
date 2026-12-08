@@ -21,11 +21,11 @@ Deno.test("A2/A3: tool discovery and authoring workflows do not import a web gra
     new URL("../lib/capabilities/tools/", import.meta.url),
     new URL("../../skills/blender-authoring/scripts/", import.meta.url),
   ];
-  const files: string[] = [];
+  const files: URL[] = [];
   for (const root of roots) {
     for await (const entry of Deno.readDir(root)) {
       if (entry.isFile && /\.(ts|py)$/.test(entry.name)) {
-        files.push(new URL(entry.name, root).pathname);
+        files.push(new URL(entry.name, root));
       }
     }
   }
@@ -39,7 +39,7 @@ Deno.test("A2/A3: tool discovery and authoring workflows do not import a web gra
   for (const file of files) {
     const source = await Deno.readTextFile(file);
     for (const pattern of forbiddenImports) {
-      assert(!pattern.test(source), `web graphics runtime dependency found in ${file}`);
+      assert(!pattern.test(source), `web graphics runtime dependency found in ${file.pathname}`);
     }
   }
 });
