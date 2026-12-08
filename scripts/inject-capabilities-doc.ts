@@ -81,6 +81,7 @@ Automação de ciclo de desenvolvimento (issues → worktrees → fix loop → P
 - \`/vetor:architecture-review\` (\`architecture-review\`) — survey de dívida arquitetural, hot spots e deletion test.
 - \`/vetor:3d-production\` (\`3d-production\`) — portable 3D production workflow (brief, visual checkpoints, validation), without requiring Blender MCP.
 - \`/vetor:blender-authoring\` (\`blender-authoring\`) — Blender scenes through reproducible Python scripts (inspection, spec, preview, GLB).
+- \`/vetor:asset-validation\` (\`asset-validation\`) — static glTF/GLB validation (structure, references, budgets), without Blender.
 - Agentes \`code-review\` e \`issue-worker\` — usados internamente pelos comandos acima.
 
 Detalhes de cada skill: \`skills/<nome>/SKILL.md\` no plugin.`;

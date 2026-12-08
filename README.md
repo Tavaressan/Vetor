@@ -111,6 +111,7 @@ Ele detecta o runtime do repositório, gera o mapeamento de comandos de teste e 
 | `/vetor:stack-practices [--refresh]` | Gera regras de melhores práticas por stack detectada, via Context7 |
 | `/vetor:3d-production <request>` | Portable 3D production workflow: brief, per-asset plan, visual checkpoints, validation and delivery; works without Blender MCP |
 | `/vetor:blender-authoring <task>` | Blender scene authoring through reproducible Python scripts in background mode: inspect, build from a spec, preview render and GLB export |
+| `/vetor:asset-validation <file>` | Static glTF/GLB validation without Blender: structure, references and budgets; reports what it did not verify |
 
 > **Para quem mantém o Vetor:** a retrospectiva (`retro`), que avalia o uso do plugin na sessão e propõe issues no repositório do Vetor, fica no plugin separado `vetor-maintainer` (pasta `maintainer/`): `/plugin install vetor-maintainer@vetor` no Claude Code e `/vetor-maintainer:retro`. Instalação nos demais harnesses em [Desenvolvimento](wiki/Desenvolvimento.md#plugin-vetor-maintainer).
 
