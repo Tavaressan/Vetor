@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-08
-- **Amended:** 2026-12-08 — Phase 0 contract alignment with ADR-002/A1 (#669)
+- **Amended:** 2026-12-08 — Phase 0 contract alignment with ADR-002/A1 (#669); Amendment A2 clarifies project-owned web 3D runtime boundary
 - **Decision Owners:** Vetor Project
 - **Scope:** Skills, Tool Integrations, Capability Discovery, Cross-Harness Workflows
 - **Related:** [ADR-001](ADR-001-runtime-independence.md), [ADR-002](ADR-002-capability-based-execution-routing.md)
