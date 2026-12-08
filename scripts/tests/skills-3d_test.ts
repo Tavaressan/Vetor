@@ -94,3 +94,23 @@ Deno.test("asset-validation: every flag the skill cites exists in the validator"
   assert(flags.length >= 5);
   for (const flag of new Set(flags)) assert(validator.includes(`"${flag}"`), flag);
 });
+
+Deno.test("3d-production: the sync guide covers versioning, conflicts, backup and its limits", () => {
+  const skill = read("skills/3d-production/SKILL.md");
+  assert(skill.includes("references/project-sync.md"));
+  const guide = read("skills/3d-production/references/project-sync.md");
+  for (
+    const required of [
+      "Git syncs files, not sessions",
+      "*.blend binary",
+      "evaluated, not applied",
+      "separate decision",
+      "Switching machines",
+      "Conflicts in binary files",
+      "Generated assets in conflict",
+      "Backup and recovery",
+    ]
+  ) assert(guide.includes(required), `project-sync.md lacks: ${required}`);
+  // Applying LFS is a separate decision: the guide never runs it as a step.
+  assertEquals(/^\s*git lfs (track|migrate|install)/m.test(guide), false);
+});
