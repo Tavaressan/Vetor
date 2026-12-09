@@ -96,7 +96,8 @@ O script grava:
   `delegation` (`preferredRuntime` — ver `delegate-to-runtime.md`) e o bloco opcional `hooks`
   (`typecheckOnEdit: true` liga o `tsc` a cada edição em projetos Node/TS — ver `wiki/Configuracao.md`)
   e a chave opcional `prewarmWorktrees` (`true` liga o pre-warming de worktrees do coordinator — ver
-  `wiki/Configuracao.md`), se já existirem. O
+  `wiki/Configuracao.md`) e a chave opcional `workerModel` (modelo de todos os workers do coordinator,
+  sobrepõe a escolha haiku/sonnet — ver `wiki/Configuracao.md`), se já existirem. O
   `prepare-worktree.ts` lê isso para saber como preparar cada worktree. O arquivo só é regravado
   quando o conteúdo semântico muda: reinstalar sem `--force` com valores iguais não altera nenhum byte
   (formatação preexistente, como arrays compactos, é preservada);

@@ -53,8 +53,9 @@ a ausência total do arquivo um sinal detectável de falha anômala.
   sempre usa o root do repositório (`vetor-checks.sh repo-root`), nunca o `cwd`** — dentro de um
   worktree, arquivos ignorados pelo `.gitignore` do projeto-alvo (ex.: `.claude/`) não existem
   localmente.
-- `../shared/references/agent-status.template.md` — path, estados e blocos
-  obrigatórios do status file.
+- `../shared/references/agent-status.template.md` — path, estados e blocos do status file. Leia
+  **somente ao gravar `BLOCKED_WAITING`, `FAILED_MAX_ITERATIONS`, `SUSPENDED` ou um efeito externo**;
+  `RUNNING` e `GREEN` já estão descritos nesta skill (formato base no §2 e linha `Tested:` no §3.b).
 - `../shared/references/touched-files-cache.md` — formato do cache gravado no §1.
 - `../shared/references/delegate-to-runtime.md` — uso opcional de runtime
   externo (Gemini/OpenCode/Codex) para resumir erros ou rascunhar correções. Qualquer delegação de
@@ -65,8 +66,9 @@ a ausência total do arquivo um sinal detectável de falha anômala.
   capturar evidência. Se o erro envolver comportamento de uma ferramenta/lib/framework/API externa,
   o MCP Context7 é **obrigatório quando disponível** (ver "Documentação de ferramentas/libs
   (Context7)") antes de aplicar o fix.
-- `../shared/references/memory-gotchas.md` — consulta opcional de `gotchas/` e `decisions/` no
-  diagnóstico e registro opcional de aprendizado no Green; ausência/falha do MCP não bloqueia o loop.
+- `../shared/references/memory-gotchas.md` — consulta de `gotchas/` e `decisions/` no diagnóstico e
+  registro de aprendizado no Green. Leia **somente se** `.ai-memory.toml` declara `workspace` e
+  `project` e o MCP de memória está disponível; sem isso, pule a consulta e o registro sem ler o arquivo.
 - `../shared/references/frontend-design-enforcement.md` — se a `<descrição>`
   indicar UI/design de frontend, invoque a skill `vetor:design` antes de aplicar o fix (§3.b).
 - `../shared/references/tdd-conventions.md` — disciplina completa de TDD
@@ -135,8 +137,19 @@ Depois de resolver os módulos, grave o cache de arquivos tocados conforme
 
 ### 2 — Status file
 
-Antes de cada iteração, atualize o status file (path e formato em `agent-status.template.md`). Se
-você foi despachado pelo `coordinator`, use o path absoluto recebido no prompt; em uso manual,
+Antes de cada iteração, atualize o status file. Formato base (todos os estados; os blocos extras de
+`BLOCKED_WAITING`, `FAILED_MAX_ITERATIONS` e efeitos externos estão em `agent-status.template.md`):
+
+```
+# Agent Status — <branch>
+Updated: <ISO 8601>
+Status: RUNNING | BLOCKED_WAITING | GREEN | FAILED_MAX_ITERATIONS
+Iteration: <N>/5 (Issue #<M>)
+Last action: <última ação executada>
+Next: <próximo passo planejado>
+```
+
+Se você foi despachado pelo `coordinator`, use o path absoluto recebido no prompt; em uso manual,
 derive-o: `<repo-root>/.claude/vetor/status/<branch com / trocada por ->.md` (root via
 `git rev-parse --git-common-dir`).
 
