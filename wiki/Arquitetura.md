@@ -38,7 +38,7 @@ Rules ficam no subdiretório `vetor/` para não pisar nas suas, e não são sobr
 ## Arquivos de referência compartilhados
 
 - **`skills/shared/references/module-test-map.template.md`** — template de comandos de teste headless por módulo (ver [Configuração › Testes por projeto](Configuracao.md#testes-por-projeto)).
-- **`skills/shared/references/delegate-to-runtime.md`** — padrão opcional de delegação agnóstica de runtime (Gemini/OpenCode/Codex).
+- **`skills/shared/references/delegate-to-runtime.md`** — padrão opcional de delegação agnóstica de runtime: detecção, seleção, anuência, fallback e guardrail. Lidos só sob demanda: a invocação de cada CLI (`delegate-runtime-gemini.md`, `delegate-runtime-opencode.md`, `delegate-runtime-codex.md`), os exemplos de tarefas (`delegate-tasks.md`) e o orquestrador Alethe (`delegate-alethe.md`).
 - **`skills/shared/references/project-conventions.md`** — detecção de branch default e resolução do `module-test-map`, compartilhada por `fix`, `ship` e `worktree-create` (evita duplicar a mesma lógica três vezes).
 - **`skills/shared/references/issue-coordinator-dispatch.md`** — detalhes operacionais de criação, despacho, sincronização de ondas e convenções de prompt do coordinator.
 - **`skills/shared/references/issue-coordinator-monitoring.md`** — tabela de status, fallback de leitura e detecção de dispatch duplicado do coordinator.
@@ -47,7 +47,8 @@ Rules ficam no subdiretório `vetor/` para não pisar nas suas, e não são sobr
 ## Gate de Spec/design (coordinator, Fase 2)
 
 Antes de despachar, a Fase 2 classifica cada issue candidata (`trivial`/`não-trivial`, heurística de
-nº de módulos tocados + presença de "Escopo do trabalho"/Critério de Aceite já detalhado no corpo) e,
+nº de módulos tocados + presença de descrição e Critério de Aceite em checklist no corpo; a label
+não decide sozinha, então uma `enhancement` bem escrita é `trivial`) e,
 para issues `não-trivial` sem Spec associada (`docs/specs/<slug>.md`, ver `skills/spec/SKILL.md` §6),
 pergunta via `AskUserQuestion` como prosseguir — despachar mesmo assim, gerar Spec antes (issue sai da
 leva), ou confirmar rapidamente 2-3 pontos e seguir sem Spec completa. Issues `trivial` (bugfix com

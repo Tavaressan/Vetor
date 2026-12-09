@@ -99,17 +99,21 @@ Ele detecta o runtime do repositório, gera o mapeamento de comandos de teste e 
 | `/vetor:install [--force]` | Porta de entrada — inicializa e configura o Vetor no projeto-alvo |
 | `/vetor:now` | Kickoff diário — resume estado, prepara ferramentas e encaminha a próxima etapa |
 | `/vetor:spec [tema]` | Descobre contexto do projeto (filesystem) e rascunha uma Spec estruturada a partir de um tema |
-| `/vetor:spec-validate <path>` | Valida a qualidade de uma Spec (RF/RNF, Acceptance Criteria, Non-Goals) e reporta um score 0-100 |
+| `/vetor:spec --validate <path>` | Valida a qualidade de uma Spec (RF/RNF, Acceptance Criteria, Non-Goals) e reporta um score 0-100 |
 | `/vetor:backlog [tema]` | Ideação guiada por docs do projeto → batch de issues GitHub com aprovação humana |
 | `/vetor:coordinator [label] [--headless]` | Despacho paralelo de issues para sub-agentes isolados, com merge serializado |
 | `/vetor:worktree-create <type> <slug> [issue#]` | Cria worktree isolado, headless |
 | `/vetor:fix <descrição>` | Loop autônomo reproduce → fix → rebuild → test (máx. 5 iterações) |
-| `/vetor:ship [issue#]` | Pipeline: test → push → PR draft → CI → code review → merge → cleanup |
+| `/vetor:ship --prepare [issue#]` · `--finalize <PR>` | Entrega em duas etapas: test → push → PR draft → code review; depois CI → merge → cleanup |
 | `/vetor:guardian [--cron]` | Audit + auto-fix de gaps que o pre-commit não cobre |
 | `/vetor:architecture-review [foco]` | Survey de dívida arquitetural via deletion test — sempre manual, nunca `--cron` |
 | `/vetor:design [<diretório>]` | Modo de operação de design, Design Contract e self-correction loop de frontend |
 | `/vetor:stack-practices [--refresh]` | Gera regras de melhores práticas por stack detectada, via Context7 |
-| `/vetor:retro` | Avalia o uso do Vetor na sessão e propõe melhorias no próprio plugin |
+| `/vetor:3d-production <request>` | Portable 3D production workflow: brief, per-asset plan, visual checkpoints, validation and delivery; works without Blender MCP |
+| `/vetor:blender-authoring <task>` | Blender scene authoring through reproducible Python scripts in background mode: inspect, build from a spec, preview render and GLB export |
+| `/vetor:asset-validation <file>` | Static glTF/GLB validation without Blender: structure, references and budgets; reports what it did not verify |
+
+> **Para quem mantém o Vetor:** a retrospectiva (`retro`), que avalia o uso do plugin na sessão e propõe issues no repositório do Vetor, fica no plugin separado `vetor-maintainer` (pasta `maintainer/`): `/plugin install vetor-maintainer@vetor` no Claude Code e `/vetor-maintainer:retro`. Instalação nos demais harnesses em [Desenvolvimento](wiki/Desenvolvimento.md#plugin-vetor-maintainer).
 
 ## Início rápido
 
@@ -127,7 +131,9 @@ Ele detecta o runtime do repositório, gera o mapeamento de comandos de teste e 
 /vetor:worktree-create fix auth-bug 42
 # (desenvolve normalmente)
 /vetor:fix testes falhando
-/vetor:ship 42
+/vetor:ship --prepare 42
+# (CI verde)
+/vetor:ship --finalize <PR>
 ```
 
 > Para rodar o `/vetor:coordinator` com dispatch em background é preciso o modo de permissões autônomo — ver [Configuração › Permissões](wiki/Configuracao.md#permissões).

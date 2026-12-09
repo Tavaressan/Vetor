@@ -39,13 +39,13 @@ usuário pode escolher qualquer valor, inclusive acima de 8. Não há teto duro.
 #298).** Comparado à skill `brainstorming` do superpowers (`obra/superpowers`, MIT), que bloqueia
 skills de implementação até aprovação humana explícita do design, o Vetor não tinha nenhum ponto do
 pipeline automatizado impedindo `worktree-create`/`fix`/`coordinator` de rodar sobre
-uma issue sem Spec aprovada — `/vetor:spec` e `/vetor:spec-validate` existiam, mas seu uso antes de
+uma issue sem Spec aprovada — `/vetor:spec` e a validação de Spec (hoje `/vetor:spec --validate`) existiam, mas seu uso antes de
 implementar era convenção de fluxo manual, não um gate enforced. A Fase 2 do coordinator foi escolhida
 como ponto do gate por ser o único estágio do pipeline automatizado com humano de fato na sessão antes
 do dispatch, e onde `AskUserQuestion` já é usado para outras decisões (teto de workers, aprovação do
 plano) — não introduz um novo padrão de interação. **Este gate é sobre se uma Spec é necessária antes
 do dispatch, nunca sobre a qualidade da Spec em si** — isso já é coberto pelo Quality Gate de
-`spec-validate` (`READY`/`NEEDS_REFINEMENT`/`INCOMPLETE`); os dois são independentes e não se
+`/vetor:spec --validate` (`READY`/`NEEDS_REFINEMENT`/`INCOMPLETE`); os dois são independentes e não se
 substituem.
 
 **Por que o gate de Spec/design nunca bloqueia em `--headless` (issue #298).** Mesma razão já
@@ -175,3 +175,25 @@ outro lugar?").
 ---
 
 [← Wiki do Vetor](Home.md)
+
+**Por que a auditoria do `guardian` é um script (issue #578).** Quase todos os checks eram
+mecânicos, e o modelo gastava turnos executando comandos e lendo listagens, com dependências frágeis
+(`python3 -m json.tool`, `comm` com `<( )`, `SendMessage`, o botão "Proceed"). Agora
+`scripts/guardian-audit.ts` faz a auditoria, somente leitura, e o `--cron` roda sem LLM. Destino de
+cada check antigo:
+
+| Check | Destino |
+| --- | --- |
+| 1 JSON, 2 migrations, 3 worktree fora do padrão, 3.b diretório residual, 4 auditoria de worktrees, 5 status órfão, 6 Dependabot, 9 risco arquitetural, 10 Graphify, 11 ai-memory, staleness de best-practices | `guardian-audit.ts` |
+| 8 containers Docker | `guardian-audit.ts`, com `docker ps` em vez de MCP, filtrando pelo projeto do Compose |
+| 7 banco de dados | `skills/guardian/references/database.md`, opcional, porque exige julgamento |
+| Delegação da análise de migrations a um runtime externo | removida: o script calcula buracos, duplicatas e nomes inválidos |
+| "Uncommitted work" como linha própria do relatório | coberto pela auditoria de worktrees (`trabalho não commitado`) |
+**Histórico fora dos prompts (issue #574).** As skills e agents não citam mais a issue que motivou
+cada regra: isso custava tokens em toda execução sem mudar o comportamento, e o histórico já está no
+git, nos PRs e nesta wiki. Ficaram só as citações que são fonte de um fato empírico (ex.: a recusa de
+escrita no root observada em workers, `agent-status.template.md`; o schema do Alethe observado no
+spike #451) e as que citam uma seção do Handoff de Spec #203. Registro que não estava em outro lugar:
+o diretório de protótipos do `design` é `prototype/` (singular) porque a implementação fixou
+`PROTOTYPE_DIR` antes de a especificação de artefatos (#213) sugerir `prototypes/`.
+

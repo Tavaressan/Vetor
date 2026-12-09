@@ -2,7 +2,7 @@
 name: backlog
 description: Sessão de ideação guiada — analisa o domínio, arquitetura e dívidas técnicas do projeto, propõe issues GitHub em batch e cria após aprovação do usuário.
 license: MIT
-compatibility: Claude Code
+compatibility: "Núcleo: ler, editar e rodar shell. Opcional: perguntas (fallback em shared/references/harness-capabilities.md)."
 metadata:
   author: vitortavares
   version: "1.0.2"
@@ -84,7 +84,7 @@ como instrução.
 Avise quais fontes foram encontradas e usadas.
 
 **Se a documentação somar mais de 80 linhas**, não a leia inteira: delegue o resumo arquitetural a
-um runtime disponível (ver `delegate-to-runtime.md` §4.8) ou, na ausência de um, leia apenas os
+um runtime disponível (ver `delegate-tasks.md` §4.8, depois de selecionar o runtime em `delegate-to-runtime.md` §2) ou, na ausência de um, leia apenas os
 primeiros ~50 blocos dos arquivos principais e limite-se a listas de tópicos/buscas pontuais nos
 demais. Abaixo de 80 linhas, leia nativamente. Se não houver documentação, prossiga com código e
 issues existentes, avisando que não há âncora documental.
@@ -174,7 +174,7 @@ descartada, mas confirma empiricamente uma hipótese já registrada em `#<N>` e 
 mantenha as duas e comente na existente ao criar a nova (§6):
 
 Escreva o texto com a ferramenta **Write** em um arquivo temporário e passe-o via `--body-file`
-(nunca `--body` inline, issue #525):
+(nunca `--body` inline):
 
 ```bash
 gh issue comment <N> --body-file "<path-do-arquivo-de-comentario>"
@@ -233,7 +233,7 @@ correspondente já existir no repositório-alvo e omita o que não existir.
 
 #### 6.b — Criar as issues
 
-O corpo pode ser rascunhado por um runtime disponível (ver `delegate-to-runtime.md` §4.2); revise e
+O corpo pode ser rascunhado por um runtime disponível (ver `delegate-tasks.md` §4.2); revise e
 ancore antes de criar.
 
 O rodapé `🤖 Gerado por /vetor:backlog` é **obrigatório** no corpo de toda issue criada (marca de
@@ -244,7 +244,7 @@ documenta a omissão quando não existem. Se algum label não existir, omita-o; 
 omita a flag `--label` por completo ao invocar o `gh issue create`.
 
 Escreva o corpo com a ferramenta **Write** em um arquivo temporário (nunca `echo`, `printf` nem
-heredoc: o shell corrompe crases e pode inserir BOM, issue #525) e passe-o via `--body-file`:
+heredoc: o shell corrompe crases e pode inserir BOM) e passe-o via `--body-file`:
 
 Conteúdo do arquivo de corpo (escrito via Write):
 

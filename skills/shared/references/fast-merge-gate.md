@@ -1,13 +1,13 @@
 # Fast Merge Gate — fast-path de squash merge e merge queue (Fase 6)
 
-> Extraído do desenho da issue #495 (Spec `docs/specs/pipeline-ship-e-delegacao-eficiente.md`,
+> Extraído do desenho da Spec ( `docs/specs/pipeline-ship-e-delegacao-eficiente.md`,
 > RF-03 e RF-04) e lido só quando a Fase 6 de `skills/coordinator/SKILL.md` manda. Paths relativos
 > (`../shared/references/...`) e `$SKILL_DIR` aqui resolvem a partir do diretório da skill
 > `coordinator`, não deste arquivo.
 
 Aplica-se a cada grupo `GREEN` cujo PR já foi preparado (`PR_STAGED`, via `/vetor:ship --prepare`),
-na ordem serializada da Fase 6. Grupo sem PR (fluxo legado) usa `/vetor:ship <issue#>` completo, que
-já re-sincroniza e re-testa: o fast-path não se aplica a ele.
+na ordem serializada da Fase 6. Grupo sem PR passa antes pelo `/vetor:ship --prepare <issue#>`, que
+re-sincroniza e re-testa; só depois entra neste gate.
 
 ## 1 — Mapear as sobreposições antes do primeiro merge
 
@@ -32,7 +32,7 @@ Cache ausente não é erro: a CLI recalcula com `git diff --name-only origin/<de
 mapeia os módulos pela tabela do `module-test-map.md`). Basta comparar com os PRs da própria onda:
 o que entrou na default por fora dela é coberto pelo estado `mergeable` do passo 2.
 
-**PRs órfãos (issue #527).** PRs abertos sem worktree local (ver "Entrega de PRs sem worktree local"
+**PRs órfãos.** PRs abertos sem worktree local (ver `references/orphan-prs.md` do coordinator
 no coordinator) não têm cache de arquivos tocados: entram no mapa via `check-disjoint` (o fallback
 `git diff --name-only origin/<default>...<branch>` cobre o cache ausente) e valem como elementos de
 `S(Pk)` dos demais. O segundo PR sobreposto a um órfão já integrado é re-sincronizado e re-testado

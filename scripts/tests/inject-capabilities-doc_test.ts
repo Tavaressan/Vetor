@@ -140,7 +140,6 @@ Deno.test("CAPABILITIES_BODY contém todas as skills ativas e nenhum comando dep
     "/vetor:install",
     "/vetor:now",
     "/vetor:spec",
-    "/vetor:spec-validate",
     "/vetor:backlog",
     "/vetor:coordinator",
     "/vetor:worktree-create",
@@ -150,7 +149,6 @@ Deno.test("CAPABILITIES_BODY contém todas as skills ativas e nenhum comando dep
     "/vetor:guardian",
     "/vetor:stack-practices",
     "/vetor:architecture-review",
-    "/vetor:retro",
   ];
 
   for (const skill of requiredSkills) {
@@ -160,6 +158,13 @@ Deno.test("CAPABILITIES_BODY contém todas as skills ativas e nenhum comando dep
       `CAPABILITIES_BODY deve conter a skill ${skill}`,
     );
   }
+
+  // retro foi para o plugin vetor-maintainer (issue #581)
+  assertFalse(CAPABILITIES_BODY.includes("/vetor:retro"));
+
+  // spec-validate virou `/vetor:spec --validate` (issue #580)
+  assertFalse(CAPABILITIES_BODY.includes("/vetor:spec-validate"));
+  assertStringIncludes(CAPABILITIES_BODY, "--validate");
 
   // Não deve conter o comando deprecado `/vetor` isolado como item de lista
   assertFalse(

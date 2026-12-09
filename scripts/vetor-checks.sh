@@ -9,10 +9,17 @@
 #                               e .claude/vetor/config.json, que não são materializados em
 #                               worktrees quando .claude/ está no .gitignore do projeto-alvo
 #   in-worktree                exit 0 se o cwd é um worktree linkado; exit 1 se é o root
+#   stalled-workers [--minutes <N>]  watchdog (#562): uma linha STALLED por worker com status não
+#                               terminal sem atualização há N minutos (workerStallMinutes, senão 20);
+#                               exit 0 = nenhum parado | 1 = há parado
+#   verify-status              último passo do worker (#559): exit 0 se o status file (ou o fallback
+#                               do worktree) está em estado terminal; 1 se não está ou falta; 2 fora
+#                               de um worktree linkado
 #   migrations                 exit 1 se há versões de migration duplicadas (convenção Flyway)
 #   debug-scan <base-branch>   exit 1 se o diff vs. a base contém padrões de debug/teste exclusivo
 #   validate-issue-ref <valor> exit 1 se valor não for inteiro positivo; exit 0 caso contrário
-#   validate-ship-args [args]  valida e parseia flags do /vetor:ship (--prepare, --finalize, legado)
+#   validate-ship-args [args]  valida e parseia flags do /vetor:ship (--prepare, --finalize); sem flag
+#                               sai com 2 (o modo sequencial legado foi removido, #571)
 #   check-disjoint <candidata> <outra>...  compara a branch candidata com cada uma das outras da onda
 #                               (cache de arquivos tocados, ou git diff se ausente): DISJOINT exit 0 |
 #                               uma linha OVERLAP por branch que sobrepõe, exit 1 | exit 2 = dados
@@ -354,6 +361,19 @@ case "$cmd" in
     fi
     ;;
 
+  stalled-workers)
+    shift
+    script_dir=$(cd "$(dirname "$0")" && pwd -P)
+    deno run -A "$script_dir/stalled-workers.ts" "$@"
+    exit $?
+    ;;
+
+  verify-status)
+    script_dir=$(cd "$(dirname "$0")" && pwd -P)
+    deno run -A "$script_dir/check-status.ts" --verify
+    exit $?
+    ;;
+
   migrations)
     # Colisão semântica invisível ao git: dois arquivos com a mesma versão (V13__a.sql, V13__b.sql).
     # `--against <ref>` (issue #497) soma à árvore atual as migrations de <ref> (ex.: origin/<default>):
@@ -434,13 +454,13 @@ case "$cmd" in
 
   validate-ship-args)
     shift
-    mode="full"
+    mode=""
     target=""
 
     while [ $# -gt 0 ]; do
       case "$1" in
         --prepare)
-          if [ "$mode" != "full" ]; then
+          if [ -n "$mode" ]; then
             echo "ERRO: flags conflitantes no ship (--prepare e --finalize não podem ser usadas juntas)" >&2
             exit 1
           fi
@@ -448,7 +468,7 @@ case "$cmd" in
           shift
           ;;
         --finalize)
-          if [ "$mode" != "full" ]; then
+          if [ -n "$mode" ]; then
             echo "ERRO: flags conflitantes no ship (--prepare e --finalize não podem ser usadas juntas)" >&2
             exit 1
           fi
@@ -475,6 +495,11 @@ case "$cmd" in
           ;;
       esac
     done
+
+    if [ -z "$mode" ]; then
+      echo "ERRO: /vetor:ship exige --prepare [issue#] ou --finalize <PR-number>; o modo sequencial sem flag foi removido (rode --prepare e, com o CI verde, --finalize)" >&2
+      exit 2
+    fi
 
     if [ "$mode" = "finalize" ]; then
       if ! [[ "$target" =~ ^[1-9][0-9]*$ ]]; then

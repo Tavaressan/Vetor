@@ -2,7 +2,7 @@
 name: spec
 description: Gera uma Spec estruturada (RF/RNF, Acceptance Criteria, Edge Cases, Non-Goals) a partir de um tema, ancorada no contexto descoberto no próprio projeto (README, docs, ADRs, Specs existentes, código, configuração do Vetor).
 license: MIT
-compatibility: Claude Code
+compatibility: "Núcleo: ler, editar e rodar shell. Opcional: perguntas (fallback em shared/references/harness-capabilities.md)."
 metadata:
   author: vitortavares
   version: "1.4.0"
@@ -13,14 +13,14 @@ projeto, decompor requisitos grandes em componentes, esclarecer o que faltar com
 focada e, a partir disso, redigir um rascunho de Spec estruturada — descrevendo comportamento, não
 implementação — usando `$SKILL_DIR/../../templates/spec.md` como esqueleto.
 
-Esta skill ainda não cobre todo o pipeline de #202: implementa a entrada, a descoberta de contexto
+Esta skill ainda não cobre todo o pipeline de Spec: implementa a entrada, a descoberta de contexto
 (via Knowledge Provider quando disponível, com fallback para filesystem direto), a decomposição em
 componentes, a entrevista focada, o motor de geração de RF/RNF/Acceptance Criteria/Edge Cases/
 Non-Goals, a montagem do rascunho a partir do template e a persistência (frontmatter válido,
 identidade estável, path previsível em `docs/specs/<slug>.md` por padrão, overwrite nunca silencioso
-— sempre `update`/`create-new`/`cancel`, ver passo 6). Validação de qualidade (Quality Gate,
-rastreabilidade — Handoff #203) chega em outra issue; overwrite avançado (versionamento, merge de
-rascunhos) chega em outra; Obsidian como Knowledge Provider chega em outra (issue #225); consumo
+— sempre `update`/`create-new`/`cancel`, ver passo 6) e a validação de qualidade (Quality Gate, no
+modo `--validate` e no passo 6.4); overwrite avançado (versionamento, merge de
+rascunhos) chega em outra; Obsidian como Knowledge Provider chega em outra; consumo
 automático da Spec pelo `coordinator` (geração de código) não é escopo desta skill — cada
 estágio abaixo sinaliza explicitamente o que ainda não está implementado.
 
@@ -31,7 +31,11 @@ estágio abaixo sinaliza explicitamente o que ainda não está implementado.
 ```
 /vetor:spec
 /vetor:spec <tema>
+/vetor:spec --validate <path>
 ```
+
+- `--validate <path>`: valida uma Spec já persistida contra o Quality Model, sem gerar nada. Leia
+  `references/validate.md` e siga só ela; os passos 0 a 6 abaixo não se aplicam.
 
 - `<tema>`: opcional — o assunto a especificar (ex.: "sistema de autenticação", "melhorar fluxo de
   checkout", "API de notificações").
@@ -65,6 +69,8 @@ estágio abaixo sinaliza explicitamente o que ainda não está implementado.
   Knowledge Provider consumido pelos passos 0.2, 1 (item 5) e 4 via `scripts/knowledge-doc.ts`.
 - `../../scripts/knowledge-doc.ts` — CLI que expõe `status`/`search-specs`/
   `create-spec`/`update-spec`/`find` sobre o Knowledge Provider (ver passo 0.2).
+- `references/validate.md` — só no modo `--validate` ou ao validar o rascunho persistido no fim do
+  passo 6.
 
 ---
 
@@ -102,7 +108,7 @@ A busca por Specs relacionadas (passo 1, item 5) e a persistência (passo 6) sã
 ```
 Knowledge Provider
 ├── filesystem   (implementado — via scripts/knowledge-doc.ts)
-├── obsidian     (issue #225, ainda não implementado neste código)
+├── obsidian     (ainda não implementado neste código)
 └── future providers
 ```
 
@@ -121,7 +127,7 @@ deno run -A "$SKILL_DIR/../../scripts/knowledge-doc.ts" status
   rascunho, como nesta skill antes desta integração).
 
 A skill nunca assume nem referencia Obsidian diretamente em nenhum ponto do fluxo — o CLI sempre usa
-`FilesystemKnowledgeProvider` hoje; quando `ObsidianKnowledgeProvider` existir (#225), a mudança fica
+`FilesystemKnowledgeProvider` hoje; quando `ObsidianKnowledgeProvider` existir, a mudança fica
 isolada em `scripts/knowledge-doc.ts`, sem alterar os passos abaixo.
 
 ### 1 — Context Discovery
@@ -302,7 +308,7 @@ parte de um requisito vai para `## Decisions` como candidata a ADR — nunca emb
   atualização via `create-spec`/edição manual), novos requisitos recebem o **próximo número
   disponível**; nunca renumere um `RF-`/`RNF-` já existente para "abrir espaço" ou reordenar. Um
   requisito removido deixa lacuna na numeração — isso é esperado e preferível a renumerar (mesmo
-  espírito de #202 §7: os IDs sustentarão futuramente `spec → requirement → task → code → test`).
+  os IDs sustentarão futuramente `spec → requirement → task → code → test`).
 
 #### 5.3 — Priority e Acceptance Criteria
 
@@ -362,7 +368,7 @@ concorrência · retry · autenticação expirada · estado inconsistente
 
 Se a descoberta não sustentar nenhum Non-Goal específico, registre a fronteira mais óbvia do tema
 (ex.: "Não cobre cenários fora do descrito em Goals") em vez de deixar a seção sem conteúdo. Isso
-existe para impedir expansão silenciosa de escopo durante a implementação (#202 §10) — nunca é
+existe para impedir expansão silenciosa de escopo durante a implementação — nunca é
 opcional.
 
 #### 5.6 — Demais seções
@@ -387,16 +393,14 @@ Mostre o rascunho completo na conversa para revisão do usuário e pergunte se d
 o que esta versão da skill **não** cobre ainda, para não sugerir uma qualidade que ela ainda não
 entrega:
 
-- validação de qualidade (Quality Gate, dimension checkers, rastreabilidade — Handoff #203) e
-  refinamento iterativo a partir de feedback de qualidade;
 - overwrite avançado (versionamento, merge automático de rascunhos divergentes) — o que existe é o
   fluxo binário `update`/`create-new`/`cancel` abaixo, não um merge de conteúdo;
-- Knowledge Provider além de filesystem (ex.: Obsidian, issue #225);
+- Knowledge Provider além de filesystem (ex.: Obsidian);
 - geração de código a partir da Spec — esta skill só produz o documento; consumi-lo para gerar
   Issues/Tasks/Worktree/Implementation é responsabilidade de um estágio posterior do workflow (ex.:
   `coordinator`), fora do escopo desta skill.
 
-**Path previsível (issue #219):** com o Knowledge Provider `filesystem` (default, sem config
+**Path previsível:** com o Knowledge Provider `filesystem` (default, sem config
 adicional), toda Spec é persistida em `docs/specs/<slug>.md` — o mesmo `<slug>` usado na identidade
 `spec:<slug>`. Este path é a forma documentada de localizar a Spec fora da conversa (ex.: por um
 humano, ou por uma etapa futura do workflow que venha a consumi-la).
@@ -485,7 +489,12 @@ Já existe uma Spec com a identidade "spec:<slug>" (<path>). O que deseja fazer?
   confirmação de que nada foi gravado).
 
 Quando o Knowledge Provider está desabilitado (passo 0.2), mantenha o comportamento anterior: **não
-grava a Spec em disco** — o rascunho fica apenas na conversa, e 6.1-6.3 não se aplicam.
+grava a Spec em disco** — o rascunho fica apenas na conversa, e 6.1-6.4 não se aplicam.
+
+**6.4 — Validar o rascunho persistido.** Depois de `create-spec`/`update-spec` bem-sucedido, ofereça
+validar a Spec gravada: "Validar a Spec agora (Quality Gate, score 0-100)?". Com o "sim", siga
+`references/validate.md` com o path persistido; o refinamento de lá edita o arquivo gravado. Em
+modo headless, rode a validação sem perguntar e só reporte o resultado, sem refinar.
 
 ---
 

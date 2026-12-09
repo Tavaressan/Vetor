@@ -69,8 +69,7 @@ Automação de ciclo de desenvolvimento (issues → worktrees → fix loop → P
 
 - \`/vetor:install\` (\`install\`) — inicializa e configura o ambiente do Vetor neste projeto.
 - \`/vetor:now\` (\`now\`) — kickoff da sessão, resume o estado do projeto e orienta os próximos passos.
-- \`/vetor:spec\` (\`spec\`) — descobre contexto do projeto e rascunha uma Spec a partir de um tema.
-- \`/vetor:spec-validate\` (\`spec-validate\`) — valida a qualidade de uma Spec contra o Quality Model do Vetor.
+- \`/vetor:spec\` (\`spec\`) — descobre contexto do projeto e rascunha uma Spec a partir de um tema; \`--validate <path>\` valida a qualidade de uma Spec contra o Quality Model do Vetor.
 - \`/vetor:backlog\` (\`backlog\`) — propõe issues a partir de gaps do código/docs.
 - \`/vetor:coordinator\` (\`coordinator\`) — orquestra workers paralelos em worktrees isolados para issues do backlog.
 - \`/vetor:worktree-create\` (\`worktree-create\`) — cria um worktree isolado para uma issue.
@@ -80,7 +79,9 @@ Automação de ciclo de desenvolvimento (issues → worktrees → fix loop → P
 - \`/vetor:guardian\` (\`guardian\`) — auditoria e auto-fix de integridade (JSONs, migrations, worktrees, status files, containers).
 - \`/vetor:stack-practices\` (\`stack-practices\`) — detecta frameworks da stack e gera regras de melhores práticas (Context7).
 - \`/vetor:architecture-review\` (\`architecture-review\`) — survey de dívida arquitetural, hot spots e deletion test.
-- \`/vetor:retro\` (\`retro\`) — retrospectiva do ciclo de trabalho e proposição de melhorias no plugin.
+- \`/vetor:3d-production\` (\`3d-production\`) — portable 3D production workflow (brief, visual checkpoints, validation), without requiring Blender MCP.
+- \`/vetor:blender-authoring\` (\`blender-authoring\`) — Blender scenes through reproducible Python scripts (inspection, spec, preview, GLB).
+- \`/vetor:asset-validation\` (\`asset-validation\`) — static glTF/GLB validation (structure, references, budgets), without Blender.
 - Agentes \`code-review\` e \`issue-worker\` — usados internamente pelos comandos acima.
 
 Detalhes de cada skill: \`skills/<nome>/SKILL.md\` no plugin.`;

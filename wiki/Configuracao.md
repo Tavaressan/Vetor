@@ -36,7 +36,16 @@ Se o projeto usar um framework de docs/feature (ex.: um diretório `.reversa/` o
 
 ## Permissões
 
-Para evitar prompts repetitivos, configure `.claude/settings.json` na raiz do projeto. Escolha um caminho conforme seu modelo de ameaça e uso de dependências de terceiros:
+**Caminho guiado (issue #566):** o passo 2.d do `/vetor:install` roda
+`scripts/permissions-setup.ts --check`, mostra as regras mínimas do Vetor que faltam (status files,
+leituras do `gh`, subcomandos de leitura do `vetor-checks.sh` e o comando de teste) e, com sua
+anuência, as acrescenta ao `.claude/settings.json` ou ao `.claude/settings.local.json` sem alterar
+nada do que já existe. Merge, push para a default e comandos destrutivos nunca entram. O passo também
+recomenda `/auto-mode-setup` e `/fewer-permission-prompts`; o que cada um grava e onde, com fontes,
+está em `skills/shared/references/autonomous-permissions.md`. O `/vetor:now` avisa quando faltam
+regras.
+
+Para evitar prompts repetitivos manualmente, configure `.claude/settings.json` na raiz do projeto. Escolha um caminho conforme seu modelo de ameaça e uso de dependências de terceiros:
 
 **Opção A — Modo Seguro (privilégio mínimo, recomendado).** Auto-aprova leitura do GitHub e gerenciamento de worktrees locais, mas **mantém a confirmação visual** para execução de testes, builds, pushes e merges.
 
@@ -138,6 +147,18 @@ Para ligar, depois de medir (método em `skills/shared/references/worktree-prewa
 ```
 
 Sem a chave, ou com `false`, o `coordinator` não dispara o pre-warming, não reconcilia e não faz `claim`: o dispatch é sempre o clássico. A chave é um booleano de nível raiz, como `autoShipHeadless`, e o `/vetor:install` a preserva ao regerar o `config.json`. O estado do pre-warming fica em `.claude/vetor/prewarm.json` e `.claude/vetor/prewarm-pending.txt`.
+
+## Watchdog de workers parados do coordinator
+
+```jsonc
+// .claude/vetor/config.json (lido a partir da raiz do repositório)
+{ "workerStallMinutes": 20 }
+```
+
+Tempo, em minutos, que um worker pode ficar sem atualizar o status file antes de o `coordinator`
+escalá-lo como bloqueio (em geral, um prompt de permissão pendente). O padrão é 20. A checagem é
+`vetor-checks.sh stalled-workers`, somente leitura; o `/vetor:install` preserva a chave ao regerar o
+`config.json`.
 
 ## Cache local (`.claude/vetor/cache/`)
 

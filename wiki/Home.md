@@ -7,6 +7,8 @@ não precisa estar no caminho de quem só quer começar.
 
 - **[Configuração](Configuracao.md)** — mapeamento de testes por projeto, permissões do
   `.claude/settings.json` (Modo Seguro vs. Alta Eficiência) e delegação opcional ao Gemini.
+- **[Planejamento de execução](Planejamento-de-Execucao.md)** — CLI dry-run do planner, modos
+  `manual`/`assisted`/`autonomous` e motivos de rejeição.
 - **[MCPs](MCPs.md)** — os três servidores MCP embarcados (`context7`, `chrome-devtools`, `docker`)
   e a superfície de risco de cada um.
 - **[Referência](Referencia.md)** — hard caps, alavancas de custo de tokens e estrutura do
@@ -24,6 +26,9 @@ não precisa estar no caminho de quem só quer começar.
   Teams e as limitações conhecidas de plataforma.
 
 ## Compatibilidade com outros runtimes
+
+O que o núcleo pode assumir de qualquer harness, a matriz de capacidades opcionais e onde ficam os
+fallbacks: **[Contrato de capacidades](Contrato-de-Capacidades.md)**.
 
 - **[Antigravity](Compatibilidade-Antigravity.md)** — plugin global via `git clone + agy plugin install` ou workspace local via `.agents/` (`vetor install --engines antigravity --yes`); proteção de comandos via hook Deno (`safety-check-antigravity.ts`); não usar `/vetor:coordinator`.
 - **[OpenAI Codex](Compatibilidade-Codex.md)** — skills funcionam sem tradução (agnósticas de engine desde #251); hooks com paridade estrutural, mas payload não verificado contra sessão real.
