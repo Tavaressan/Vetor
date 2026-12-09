@@ -40,8 +40,8 @@ ficaria velho em relação ao HEAD do root a cada merge.
 
 - **Só a onda corrente, e só a primeira (`O_1`) da sessão.** A base de `O_2+` só existe depois do merge
   das ondas anteriores; um worktree pré-aquecido antes disso reproduziria o branch skew da Fase 1.
-- **No máximo `N_rec` grupos** (a recomendação da Fase 2: `min(largura da maior onda,
-  maxConcurrentWorkers ou 5)`), os primeiros por prioridade. Os demais seguem o dispatch clássico.
+- **No máximo `N_rec` grupos** (a recomendação da Fase 2: largura da maior onda,
+  limitada por `maxConcurrentWorkers` se existir), os primeiros por prioridade. Os demais seguem o dispatch clássico.
 - Ficam de fora grupos `SKIPPED`, retomadas (`--resume`) e redispatch em worktree existente.
 - Issues spike usam o tipo `docs`, como no restante do coordinator.
 

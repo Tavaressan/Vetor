@@ -7,12 +7,16 @@
 Cada subagente paralelo é uma instância Claude completa, sem contexto compartilhado — é o maior
 driver de custo agregado do coordinator.
 
-1. **Recomendação** `N_rec` = `min(largura da maior onda, maxConcurrentWorkers de
-   .claude/vetor/config.json se existir — senão 5)`. A largura da maior onda é o número máximo de
-   grupos que podem rodar em paralelo dentro de uma mesma onda (grupos de ondas distintas nunca rodam
-   juntos — Fase 4). Acima de ~8 workers, custo agregado e ruído de monitoramento tendem a crescer
-   mais rápido que o ganho de paralelismo: se `N_rec` > 8, sinalize isso na pergunta. É
-   recomendação, não limite — a decisão é do usuário.
+1. **Recomendação** `N_rec` = **largura da maior onda** (número máximo de grupos que podem rodar em
+   paralelo dentro de uma mesma onda; grupos de ondas distintas nunca rodam juntos — Fase 4),
+   limitada por `maxConcurrentWorkers` de `.claude/vetor/config.json` **somente se o usuário o
+   definiu**. Não existe mais um 5 implícito: `/vetor:install` deixou de gravar esse default, e a chave
+   é opcional. Em `--headless` sem número definido, `N_rec` fica no teto brando de 8, para uma sessão
+   sem supervisão não abrir leque sem limite. Cálculo testado:
+   `deno run -A scripts/worker-policy.ts cap --width <n> [--headless]`. Acima de ~8 workers, custo
+   agregado e ruído de monitoramento tendem a crescer mais rápido que o ganho de paralelismo: se
+   `N_rec` > 8 fora de `--headless`, sinalize isso na pergunta. É recomendação, não limite — a
+   decisão é do usuário.
 2. **Pulo automático quando `N_rec = 1` (ou largura da maior onda = 1):** se `N_rec = 1`, ou se a
    largura da maior onda for 1 (apenas um único grupo despachável por onda), adote `N = 1`
    automaticamente sem perguntar ao usuário e registre no plano e no relatório (comportamento idêntico

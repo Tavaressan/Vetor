@@ -92,12 +92,12 @@ existe é preservado (o JSON de saída informa o que foi criado e o que foi pula
 O script grava:
 - `.claude/vetor/module-test-map.md` — comandos de teste por módulo e mapeamento por prefixo de path. Quando a raiz possui runtime detectado, ela é sempre incluída como módulo (`./`). Subdiretórios ignorados pelo `.gitignore` (verificados via `git check-ignore`) nunca viram módulos falsos positivos. Em projetos Node sem script `test` no `package.json`, o comando é composto a partir dos scripts de validação presentes (ex.: `npm run lint && npm run build`) com anotação no mapa de ausência de suíte de testes dedicada; caso nenhum script sirva, grava `AJUSTE:` explícito em vez de um comando inválido;
 - `.claude/vetor/config.json` — `runtime`, `packageManager` e `testCommand` detectados (incluindo o comando composto ou `AJUSTE:` em projetos Node sem script de teste), preservando
-  o `maxConcurrentWorkers` (default 5), o bloco `knowledge` (`enabled`/`provider`) e o bloco opcional
+  o `maxConcurrentWorkers` (opcional; sem default — ausente, o coordinator recomenda pela largura da onda), o bloco `knowledge` (`enabled`/`provider`) e o bloco opcional
   `delegation` (`preferredRuntime` — ver `delegate-to-runtime.md`) e o bloco opcional `hooks`
   (`typecheckOnEdit: true` liga o `tsc` a cada edição em projetos Node/TS — ver `wiki/Configuracao.md`)
   e a chave opcional `prewarmWorktrees` (`true` liga o pre-warming de worktrees do coordinator — ver
-  `wiki/Configuracao.md`) e a chave opcional `workerModel` (modelo de todos os workers do coordinator,
-  sobrepõe a escolha haiku/sonnet — ver `wiki/Configuracao.md`), se já existirem. O
+  `wiki/Configuracao.md`) e as chaves opcionais `workerModel` (modelo de todos os workers do coordinator,
+  sobrepõe a escolha automática) e `opusDispatch` (`false` desliga o Opus — ver `wiki/Configuracao.md`), se já existirem. O
   `prepare-worktree.ts` lê isso para saber como preparar cada worktree. O arquivo só é regravado
   quando o conteúdo semântico muda: reinstalar sem `--force` com valores iguais não altera nenhum byte
   (formatação preexistente, como arrays compactos, é preservada);
@@ -202,7 +202,7 @@ Knowledge: <label do campo `knowledge` no JSON de saída — ex.: "✓ Filesyste
 
 Arquivos configurados:
 - [x] .claude/vetor/module-test-map.md (Mapeamento de testes por módulo)
-- [x] .claude/vetor/config.json (runtime detectado + maxConcurrentWorkers: 5)
+- [x] .claude/vetor/config.json (runtime detectado)
 - [x] .claude/vetor/status/ (status files dos workers — gitignorado)
 - [x] .claude/rules/vetor/<runtime>.md (convenções do projeto, carregadas sob demanda)
 - [<x ou ->] CLAUDE.md — bloco de capacidades <inserido | atualizado | ignorado (importa @AGENTS.md) | não encontrado (arquivo ausente)>

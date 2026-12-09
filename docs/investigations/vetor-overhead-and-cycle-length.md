@@ -28,9 +28,9 @@ than it protects, and would stronger models do better with longer cycles and roo
 | | Before | After this change |
 |---|---:|---:|
 | `fix` mandatory read | 9723 | 6705 |
-| `issue-worker` mandatory (body + `fix`) | 13064 | 10046 |
+| `issue-worker` mandatory (body + `fix`) | 13064 | 9606 |
 
-The cut is 3018 tokens per worker (about 23%). Static estimate: it assumes the moved text was
+The cut is 3458 tokens per worker (about 26%). Static estimate: it assumes the moved text was
 actually read before, and that workers without the memory MCP skip it now.
 
 ## Part B verdicts
@@ -39,7 +39,7 @@ actually read before, and that workers without the memory MCP skip it now.
 |---|---|---|---|
 | `memory-gotchas.md` read by every worker (1518) | every worker, also without the MCP | cross-worker learnings (only with `.ai-memory.toml`) | **Done: conditional.** Read only when `.ai-memory.toml` declares `workspace` and `project` and the MCP is available. Behavior with memory is unchanged. |
 | `agent-status.template.md` read by every worker (1656) | every worker | block shapes for `BLOCKED_WAITING`, `FAILED_MAX_ITERATIONS`, `SUSPENDED`, external effects (#72, #559) | **Done: conditional.** The base shape is now inline in `fix` §2 and `GREEN`'s `Tested:` line already was in §3.b; the template is read only for the less common states. `verify-status` (#559) still guarantees a terminal status. |
-| Duplicated text in `fix`, `issue-worker`, `tdd-conventions` | unknown | n/a | **Open.** Needs a diff-level review, not a mechanical cut. |
+| Duplicated text in `fix`, `issue-worker`, `tdd-conventions` | ~440 tokens per worker | the plan-mode and synchronous-flow rules, dependency install guidance | **Done for `issue-worker` vs `fix`:** the agent no longer repeats the plan-mode/synchronous paragraphs or the dependency-install section; `fix` (preloaded) carries them and the agent's Restrições keep the plan-mode ban. `issue-worker` mandatory 10046 → 9606. `tdd-conventions` overlap not reviewed. |
 | Missing budget entries for 3D skills | none (default limit 6000 covers 1936 and 1524) | n/a | **Dropped.** No change needed. |
 | `fix` budget limit | 10500 for a 6705 read | regression guard | **Done:** lowered to 7500 (`scripts/skill-budget.json`). |
 
@@ -72,3 +72,17 @@ full-suite-at-milestones instead of scoped tests.
 3. Run the model-tier half of Part A with `workerModel` first, since it needs no further code.
 4. Decide on the remaining long-cycle knobs only after step 3 shows a difference. If it does not,
    keep the current profile (the decision rule fixed in #695).
+
+## Update: Opus dispatch and concurrency (same issue)
+
+- **Opus is now dispatchable** for groups with visual/frontend work or issues that touch more than one
+  module, and is the last escalation tier (`haiku` → `sonnet` → `opus`). `opusDispatch: false` turns it
+  off; `workerModel` still wins. Rule and tests: `scripts/lib/worker-policy.ts`. The criteria are a
+  first definition (both signals already existed in the coordinator); they have not been validated
+  against outcomes, so the metrics from #696 should be used to check whether Opus groups actually pass
+  ship more often, and at what cost.
+- **Concurrency no longer defaults to 5.** `N_rec` is the widest wave, capped by
+  `maxConcurrentWorkers` only if the user set it; headless without a number stops at a soft ceiling of
+  8. The 8 is the threshold that was already used for the interactive warning, not a measured optimum.
+- Not done: the OpenCode port still lists its own `modelFallback` tiers and has no Opus entry; no
+  measurement of rate limits or cost at higher concurrency.
