@@ -91,6 +91,12 @@ Agent({
 })
 ```
 
+**Override por configuração (#695):** se `.claude/vetor/config.json` define `workerModel` (string não
+vazia, ex.: o alias ou id do tier mais alto disponível no harness), use esse valor em **todo**
+`Agent()` de worker, no lugar de `<haiku|sonnet>`, e pule a regra de escolha e a escalação abaixo
+(o override já é o tier máximo escolhido pelo usuário). Sem a chave, vale a regra abaixo. Não
+invente um id de modelo: só repasse o valor configurado.
+
 **Escolha do `model`:** `haiku` se todas as issues do grupo forem `chore` ou `fix` simples; `sonnet`
 se houver `feat`, `refactor` ou mais de 2 issues complementares. Se esgotar iterações, redespache
 uma vez com `sonnet`; esgotadas de novo (ou se o grupo já era `sonnet`), ejete a issue (Fase 5.f do
