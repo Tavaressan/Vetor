@@ -38,3 +38,9 @@ Deno.test("evaluateFreshness: mensagem cita o agent_type real em vez de assumir 
   const message = evaluateFreshness(outside, ROOT, PORCELAIN, "vetor:issue-worker");
   assertMatch(message ?? "", /vetor:issue-worker/);
 });
+
+Deno.test("evaluateFreshness: worktree do ambiente (Orca) fora de .claude/worktrees, mas registrado, passa — issue #690", () => {
+  const orca = "/home/u/orca/workspaces/repo/epico";
+  const porcelain = `${PORCELAIN}\nworktree ${orca}\nHEAD abc\nbranch refs/heads/epico\n`;
+  assertEquals(evaluateFreshness(orca, ROOT, porcelain, "vetor:issue-worker"), null);
+});

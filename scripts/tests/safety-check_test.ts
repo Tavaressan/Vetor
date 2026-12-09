@@ -354,7 +354,7 @@ Deno.test("safety-check.ts (integração): worktree válido dentro de .claude/wo
   await Deno.remove(repo, { recursive: true });
 });
 
-Deno.test("safety-check.ts (integração): worktree fora de .claude/worktrees é bloqueado (com agent_type)", async () => {
+Deno.test("safety-check.ts (integração): worktree registrado fora de .claude/worktrees (ambiente, ex.: Orca) passa (com agent_type) — issue #690", async () => {
   const repo = await makeRepo("main");
   const outside = `${repo}-outside-wt`;
   await git(["worktree", "add", "-q", "-b", "outside-branch", outside], repo);
@@ -366,11 +366,31 @@ Deno.test("safety-check.ts (integração): worktree fora de .claude/worktrees é
     agent_type: "vetor:issue-worker",
   });
 
+  assertEquals(result.code, 0, result.stderr);
+
+  await Deno.remove(repo, { recursive: true });
+  await Deno.remove(outside, { recursive: true });
+});
+
+Deno.test("safety-check.ts (integração): worktree fora de .claude/worktrees e fora do registro é bloqueado (com agent_type)", async () => {
+  const repo = await makeRepo("main");
+  const outside = `${repo}-outside-wt`;
+  const moved = `${repo}-outside-moved`;
+  await git(["worktree", "add", "-q", "-b", "outside-branch", outside], repo);
+  await Deno.rename(outside, moved);
+
+  const result = await runHook({
+    tool_name: "Bash",
+    tool_input: { command: "echo hi" },
+    cwd: moved,
+    agent_type: "vetor:issue-worker",
+  });
+
   assertEquals(result.code, 2);
   assertMatch(result.stderr, /worktree fora de/i);
 
   await Deno.remove(repo, { recursive: true });
-  await Deno.remove(outside, { recursive: true });
+  await Deno.remove(moved, { recursive: true });
 });
 
 Deno.test("safety-check.ts (integração): worktree movido no disco sem atualizar o registro (stale) é bloqueado (com agent_type)", async () => {
