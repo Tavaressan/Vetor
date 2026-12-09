@@ -403,3 +403,28 @@ Deno.test("detect-project: configStatus created na primeira instalação, unchan
     Deno.removeSync(directory, { recursive: true });
   }
 });
+
+Deno.test("writeConfig não grava mais um default de maxConcurrentWorkers e preserva o existente — issue #695", () => {
+  const fresh = Deno.makeTempDirSync();
+  const kept = Deno.makeTempDirSync();
+  const originalCwd = Deno.cwd();
+  try {
+    Deno.chdir(fresh);
+    const a = writeConfig(detectProject(fresh));
+    assertEquals("maxConcurrentWorkers" in a, false);
+
+    Deno.mkdirSync(`${kept}/.claude/vetor`, { recursive: true });
+    Deno.writeTextFileSync(
+      `${kept}/.claude/vetor/config.json`,
+      '{ "maxConcurrentWorkers": 12, "opusDispatch": false }\n',
+    );
+    Deno.chdir(kept);
+    const b = writeConfig(detectProject(kept));
+    assertEquals(b.maxConcurrentWorkers, 12);
+    assertEquals(b.opusDispatch, false);
+  } finally {
+    Deno.chdir(originalCwd);
+    Deno.removeSync(fresh, { recursive: true });
+    Deno.removeSync(kept, { recursive: true });
+  }
+});
