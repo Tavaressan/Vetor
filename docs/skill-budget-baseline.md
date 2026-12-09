@@ -60,7 +60,7 @@ trimming refactors (#571–#581), the alias removal (#567) and the new 3D skills
 | now | 8861 | 899 | 9817 | 15874 |
 | architecture-review | 11086 | 5530 | 9817 | 14548 |
 | backlog | 12112 | 6571 | 8370 | 13104 |
-| spec | 17335 (`spec` + `spec-validate` merged) | 11890 | 9817 | 18036 |
+| spec | 17335 (`spec-validate`, 3742, was separate) | 11890 | 9817 | 18036 |
 | design | 13790 | 13640 | 16105 | 15286 |
 | **fix** | **9784** | **9723** | 14915 | 14102 |
 | install | 5134 | 5313 | 17753 | 18033 |
@@ -93,8 +93,8 @@ trimming refactors (#571–#581), the alias removal (#567) and the new 3D skills
   8500, `ship` 3000 and `guardian` 1500, close to the new values, but `fix` is 10500 for a 9723
   read and the default is 6000 with no entry for the new 3D skills. Lowering `fix` is the first
   candidate once its content is reviewed (Part B of #695), not a mechanical change.
-- Methodology limits: estimates by characters / 4 mislead for Portuguese and code in different
-  ways, and the baseline is static, so it says nothing about how often a conditional reference is
+- Methodology limits: characters / 4 is a rough proxy (it was not calibrated against a real tokenizer
+  here), and the baseline is static, so it says nothing about how often a conditional reference is
   actually read.
 
 ### Candidates for Part B (to measure, not yet decided)
