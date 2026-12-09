@@ -579,3 +579,24 @@ Deno.test("vetor-status.sh: worktree com espaço no path lê o fallback e chama 
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test("vetor-status.sh: worktree do ambiente (Orca) fora de .claude/worktrees não é anomalia, worker sob ele ainda é — issue #690", async () => {
+  const root = await makeRepo("main");
+  const env = `${root}-orca-epico`;
+  try {
+    await run("git", ["worktree", "add", "-b", "epico", env], root);
+    await run(
+      "git",
+      ["worktree", "add", "-b", "w-sob-orca", `${env}/.claude/worktrees/agent-1`],
+      root,
+    );
+
+    const { stdout } = await run("bash", [SCRIPT], env);
+
+    assertEquals(/\| epico \|/.test(stdout), false);
+    assertStringIncludes(stdout, "| w-sob-orca |");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(env, { recursive: true });
+  }
+});

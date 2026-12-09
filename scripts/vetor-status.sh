@@ -41,10 +41,10 @@ fi
 
 # Branches com worktree ativo (workers), sanitizadas com a mesma convenção dos status files (/ -> -).
 # Exclui a branch principal do repositório.
-# Issue #690: só worktrees de workers (<root>/.claude/worktrees/) contam; worktrees do ambiente (ex.: Orca)
+# Issue #690: só worktrees de workers (`*/.claude/worktrees/*`, inclusive os criados sob um worktree do ambiente) contam; worktrees do ambiente (ex.: Orca)
 # ficam fora de .claude/worktrees e não são falha anômala de worker.
-active=$(git --no-optional-locks worktree list --porcelain 2>/dev/null | awk -v pre="${REPO_ROOT}/.claude/worktrees/" '
-  /^worktree / { keep = (index(substr($0, 10), pre) == 1) }
+active=$(git --no-optional-locks worktree list --porcelain 2>/dev/null | awk '
+  /^worktree / { keep = (index(substr($0, 10), "/.claude/worktrees/") > 0) }
   /^branch refs\/heads\// && keep { sub(/^branch refs\/heads\//, ""); print }' | tr '/' '-' | grep -v "^${default_branch}$")
 
 # Issue #502 (RF-06): worktrees pré-aquecidos ainda sem dono não têm status file até o dispatch — o
