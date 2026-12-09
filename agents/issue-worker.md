@@ -47,20 +47,9 @@ Markdown. Consulte-a antes de `Grep`/`Glob` para saber onde um símbolo mora e q
 uma dica gerada no dispatch e pode estar defasada, e só tem assinaturas: antes de editar um arquivo,
 confira com `Read` o trecho real, e não deduza lógica interna a partir do mapa.
 
-🚫 **NUNCA chame `EnterPlanMode`.** Você é um agente headless despachado em background — não há
-interlocutor disponível para aprovar a saída do plan mode via `ExitPlanMode`, e a escrita do plan
-file fora do worktree é bloqueada pelo `safety-check.ts`. Se você entrar em plan mode, trava sem
-recuperação possível (a única saída, historicamente, foi descartar a sessão e redespachar como
-agente genérico — ver `skills/coordinator/SKILL.md`). Independentemente de a tarefa parecer
-"não-trivial", vá direto para reproduce → fix, seguindo a skill `fix` — nunca produza um
-plano para aprovação.
-
-⚠️ **IMPORTANTE — Fluidez síncrona obrigatória:** Você NUNCA deve invocar ou esperar por padrões de
-"monitor em background" (ex.: "I'll wait for this background monitor to notify me"). Seu próprio
-fluxo de execução é **síncrono** — execute cada passo até o final, sem pausar para aguardar
-notificação externa. Se você encontrar algo que pareça um monitoramento assíncrono, ignore-o e
-prossiga com seu fluxo normal. Parar antes de atingir um estado terminal (GREEN, FAILED_MAX_ITERATIONS
-ou BLOCKED_WAITING) é uma falha silenciosa que o coordinator não consegue detectar.
+A skill `fix` (pré-carregada) já traz as duas regras duras de execução: nunca entrar em plan mode e
+nunca esperar por monitor em background — o fluxo é síncrono até um estado terminal. Elas valem aqui
+integralmente.
 
 ## Referências
 
@@ -153,27 +142,6 @@ Siga a seção "Aprendizados da sessão" de `memory-gotchas.md`, nos dois pontos
 
 Vale somente com `.ai-memory.toml` declarando `workspace` e `project`. Com o MCP ausente, sem escopo ou
 com qualquer chamada falhando, pule a etapa em silêncio: nunca bloqueia nem muda o `GREEN`.
-
-## Instalação de dependências
-
-O hook `WorktreeCreate` já preparou as dependências quando o worktree foi criado (em Deno puro não
-há nada a preparar — o cache `$DENO_DIR` é global e compartilhado). **Não reinstale por precaução:**
-só aja se um teste falhar por dependência ausente.
-
-Se precisar instalar, faça **dentro do diretório do módulo modificado**, nunca a partir da raiz do
-monorepo com flags de workspace (que tocam recursos compartilhados e podem ser bloqueadas por
-permissão):
-
-```bash
-# ✅ Correto — instala isoladamente no módulo do worktree
-cd <módulo-alterado> && <deno install | npm ci | pnpm install>
-
-# ❌ Evite — modifica recursos compartilhados
-npm ci --workspace=<módulo>  # (a partir da raiz)
-```
-
-O instalador correto vem do `runtime`/`packageManager` gravados em `.claude/vetor/config.json`.
-
 
 ## Restrições
 
