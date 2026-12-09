@@ -409,6 +409,7 @@ Deno.test("writeConfig não grava mais um default de maxConcurrentWorkers e pres
   const kept = Deno.makeTempDirSync();
   const originalCwd = Deno.cwd();
   try {
+    Deno.mkdirSync(`${fresh}/.claude/vetor`, { recursive: true });
     Deno.chdir(fresh);
     const a = writeConfig(detectProject(fresh));
     assertEquals("maxConcurrentWorkers" in a, false);
