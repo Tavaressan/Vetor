@@ -14,6 +14,7 @@
 // roda como último passo em qualquer harness. Considera o status file do root e o fallback do
 // worktree. Exit 0 = terminal; 1 = não terminal ou ausente; 2 = cwd fora de um worktree linkado.
 
+import { recordWorker } from "./lib/worker-metrics-store.ts";
 import {
   effectiveStatus,
   isTerminal,
@@ -22,11 +23,15 @@ import {
   resolveWorktree,
   statusFilePath,
   TERMINAL_STATES,
+  type WorktreeInfo,
 } from "./lib/status.ts";
 
 interface HookInput {
   cwd?: string;
   agent_id?: string;
+  agent_type?: string;
+  /** Transcript of the subagent, when the harness provides one (used only for metrics, #695). */
+  agent_transcript_path?: string;
 }
 
 function allow(): never {
@@ -60,6 +65,22 @@ function readPrepareFailedWarning(worktreeToplevel: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Metrics for the cycle-length spike (#695). Best effort: never changes the stop decision. */
+function recordMetrics(wt: WorktreeInfo, input: HookInput): void {
+  try {
+    const { path } = effectiveStatus(wt.root, wt.branch, wt.toplevel);
+    recordWorker({
+      root: wt.root,
+      branch: wt.branch,
+      statusText: Deno.readTextFileSync(path),
+      harness: "claude-code",
+      agentId: input.agent_id,
+      agentType: input.agent_type,
+      transcriptPath: input.agent_transcript_path,
+    });
+  } catch { /* metrics are optional */ }
 }
 
 async function verify(cwd: string): Promise<never> {
@@ -123,6 +144,7 @@ async function main() {
         `[vetor] AVISO: preparação de dependências falhou neste worktree: ${prepareWarning}`,
       );
     }
+    recordMetrics(wt, input);
     allow();
   }
 

@@ -295,3 +295,75 @@ Deno.test("vetor-checks.sh verify-status repassa o exit do --verify", async () =
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test("check-status grava métricas do worker ao permitir término terminal — issue #695", async () => {
+  const { root, worktreePath } = await makeLinkedWorktree("fix-metrics");
+  try {
+    await Deno.mkdir(`${root}/.claude/vetor/status`, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/.claude/vetor/status/fix-metrics.md`,
+      "Status: GREEN\nIteration: 2/5 (Issue #77)\n",
+    );
+    const transcript = `${root}/agent.jsonl`;
+    await Deno.writeTextFile(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-12-09T10:00:00.000Z",
+        message: { id: "a", model: "m", content: [], usage: { output_tokens: 9 } },
+      }) + "\n",
+    );
+
+    const child = new Deno.Command("deno", {
+      args: ["run", "-A", SCRIPT],
+      cwd: worktreePath,
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn();
+    const writer = child.stdin.getWriter();
+    await writer.write(
+      new TextEncoder().encode(JSON.stringify({
+        cwd: worktreePath,
+        agent_id: "agent-9",
+        agent_type: "vetor:issue-worker",
+        agent_transcript_path: transcript,
+      })),
+    );
+    await writer.close();
+    const out = await child.output();
+    assertEquals(out.code, 0);
+
+    const lines = (await Deno.readTextFile(`${root}/.claude/vetor/metrics/workers.jsonl`))
+      .trim().split("\n");
+    assertEquals(lines.length, 1);
+    const rec = JSON.parse(lines[0]);
+    assertEquals(rec.issue, 77);
+    assertEquals(rec.status, "GREEN");
+    assertEquals(rec.turns, 1);
+    assertEquals(rec.agentType, "vetor:issue-worker");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("check-status não grava métricas enquanto o worker é bloqueado (status não terminal) — issue #695", async () => {
+  const { root, worktreePath } = await makeLinkedWorktree("fix-metrics-running");
+  try {
+    await Deno.mkdir(`${root}/.claude/vetor/status`, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/.claude/vetor/status/fix-metrics-running.md`,
+      "Status: RUNNING\n",
+    );
+    await runHook(worktreePath);
+    let exists = true;
+    try {
+      await Deno.stat(`${root}/.claude/vetor/metrics/workers.jsonl`);
+    } catch {
+      exists = false;
+    }
+    assertEquals(exists, false);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
