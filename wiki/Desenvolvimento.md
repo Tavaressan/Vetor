@@ -3,6 +3,30 @@
 Instruções e boas práticas para desenvolver, testar e contribuir com o Vetor utilizando o próprio
 Vetor (dogfooding).
 
+## Language Policy
+
+**All new text written for Vetor from now on is in English.** This covers skills and their
+references, agent prompts, scripts and code comments, documentation and wiki pages, ADRs and
+proposals, commit messages, issues and pull requests, and user-facing messages emitted by hooks and
+scripts.
+
+- Existing Portuguese content stays as it is. Do not translate it in unrelated changes; translate a
+  file only when you are already rewriting most of it.
+- When you edit a Portuguese file, write the new passages in English rather than matching the
+  surrounding language. Mixed-language files are expected during the transition.
+- Do not rename existing identifiers, paths or wiki page names for language reasons alone.
+  Tests that assert on Portuguese output keep asserting on it until that output is rewritten.
+
+## Runtime Direction
+
+Vetor scripts currently run on Deno, but Deno support is expected to be discontinued within about a
+year. A long-term spike evaluates moving the runtime to Node.js
+([#692](https://github.com/Tavaressan/Vetor/issues/692)). Until that decision is made, keep new
+scripts portable where it costs little: prefer `node:` built-in modules and web-standard APIs over Deno-only ones, and avoid adding
+dependencies that only exist on JSR.
+
+---
+
 ## O Problema do Cache no Dogfooding
 
 O Claude Code instala plugins a partir de marketplaces (por exemplo, `/plugin install vetor@vetor`)
