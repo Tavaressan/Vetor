@@ -72,3 +72,17 @@ full-suite-at-milestones instead of scoped tests.
 3. Run the model-tier half of Part A with `workerModel` first, since it needs no further code.
 4. Decide on the remaining long-cycle knobs only after step 3 shows a difference. If it does not,
    keep the current profile (the decision rule fixed in #695).
+
+## Update: Opus dispatch and concurrency (same issue)
+
+- **Opus is now dispatchable** for groups with visual/frontend work or issues that touch more than one
+  module, and is the last escalation tier (`haiku` → `sonnet` → `opus`). `opusDispatch: false` turns it
+  off; `workerModel` still wins. Rule and tests: `scripts/lib/worker-policy.ts`. The criteria are a
+  first definition (both signals already existed in the coordinator); they have not been validated
+  against outcomes, so the metrics from #696 should be used to check whether Opus groups actually pass
+  ship more often, and at what cost.
+- **Concurrency no longer defaults to 5.** `N_rec` is the widest wave, capped by
+  `maxConcurrentWorkers` only if the user set it; headless without a number stops at a soft ceiling of
+  8. The 8 is the threshold that was already used for the interactive warning, not a measured optimum.
+- Not done: the OpenCode port still lists its own `modelFallback` tiers and has no Opus entry; no
+  measurement of rate limits or cost at higher concurrency.

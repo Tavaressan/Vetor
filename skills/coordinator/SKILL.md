@@ -254,12 +254,12 @@ Coordenando issues: <label ou "todas as abertas" ou descrição do filtro>
 
 | Onda | Subagente/Grupo (Slug) | Lead/Sequential Issues | Modelo / Backend | Ação |
 |------|-------------------------|------------------------|------------------|------|
-| O_1  | <slug-1>                | #<N1> (Lead), #<M1>    | <haiku|sonnet|alethe> | Despachar |
-| O_1  | <slug-2>                | #<N3> (Lead)           | <haiku|sonnet|alethe> | Despachar (⚠️ sem Spec — micro-spec JIT) |
-| O_1  | <slug-3>                | #<N4> (Lead)           | <haiku|sonnet|alethe> | Despachar (Spike — modo investigação) |
+| O_1  | <slug-1>                | #<N1> (Lead), #<M1>    | <haiku|sonnet|opus|alethe> | Despachar |
+| O_1  | <slug-2>                | #<N3> (Lead)           | <haiku|sonnet|opus|alethe> | Despachar (⚠️ sem Spec — micro-spec JIT) |
+| O_1  | <slug-3>                | #<N4> (Lead)           | <haiku|sonnet|opus|alethe> | Despachar (Spike — modo investigação) |
 | —    | <slug-4>                | #<N5> (Lead)           | —                | SKIPPED (aguardando Spec) |
 | —    | <slug-5>                | #<N6> (Lead)           | —                | SKIPPED (<motivo da triagem>) |
-| O_2  | <slug-3>                | #<N4> (Lead)           | <haiku|sonnet|alethe> | Aguardar O_1 |
+| O_2  | <slug-3>                | #<N4> (Lead)           | <haiku|sonnet|opus|alethe> | Aguardar O_1 |
 ```
 
 Se houver mais de uma onda, explique **por que** cada grupo da onda `O_2+` depende de um grupo de
@@ -273,7 +273,8 @@ origens.
 
 #### Teto de workers simultâneos
 
-`N_rec = min(largura da maior onda, maxConcurrentWorkers do config.json, senão 5)`. Com
+`N_rec = largura da maior onda`, limitada por `maxConcurrentWorkers` **só se o usuário o definiu**
+(não há mais um 5 implícito); em `--headless` sem número definido, o teto brando é 8. Com
 `N_rec = 1`, adote `N = 1` sem perguntar; em `--headless`, `N = N_rec`; nos demais casos o teto é o
 item 1 da entrevista consolidada. `N` vale para a sessão inteira e não persiste no config. Opções,
 alerta acima de ~8 e retomada: `references/worker-cap.md`.
@@ -480,7 +481,7 @@ Use `../shared/references/issue-coordinator-report.md` ao montar o Coordinator R
   sinal de que o agente não escalou como deveria; trate como candidato a redispatch/intervenção.
 
 O teto de workers simultâneos **não é um hard cap**: é o valor `N` decidido pelo usuário na Fase 2
-(default recomendado `maxConcurrentWorkers` de `.claude/vetor/config.json`, senão 5).
+(recomendação `N_rec` da Fase 2: largura da maior onda, limitada por `maxConcurrentWorkers` se existir).
 
 ---
 

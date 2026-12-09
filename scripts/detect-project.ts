@@ -244,7 +244,7 @@ function canonicalJson(value: unknown): string {
 export function writeConfigFile(
   info: ProjectInfo,
 ): { config: Record<string, unknown>; state: ConfigStatus } {
-  // Preserva chaves já existentes (ex.: maxConcurrentWorkers, knowledge).
+  // Preserva chaves já existentes (ex.: maxConcurrentWorkers, workerModel, opusDispatch, knowledge).
   let config: Record<string, unknown> = {};
   let before: string | null = null;
   const existed = exists(CONFIG_FILE);
@@ -257,7 +257,8 @@ export function writeConfigFile(
     }
   }
 
-  config.maxConcurrentWorkers ??= 5;
+  // maxConcurrentWorkers não ganha mais um default de 5: ausente, o coordinator recomenda pela
+  // largura da onda (#695). Quem já tem a chave a mantém.
   config.runtime = info.runtime;
   config.packageManager = info.packageManager;
   config.testCommand = info.testCommand;

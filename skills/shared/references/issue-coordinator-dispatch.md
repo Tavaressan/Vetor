@@ -85,7 +85,7 @@ Agent({
   description: "Grupo Lead #<N>: <título>",
   prompt: "...",
   subagent_type: "vetor:issue-worker",
-  model: "<haiku|sonnet>",
+  model: "<haiku|sonnet|opus>",
   isolation: "worktree",
   run_in_background: true
 })
@@ -93,14 +93,24 @@ Agent({
 
 **Override por configuração (#695):** se `.claude/vetor/config.json` define `workerModel` (string não
 vazia, ex.: o alias ou id do tier mais alto disponível no harness), use esse valor em **todo**
-`Agent()` de worker, no lugar de `<haiku|sonnet>`, e pule a regra de escolha e a escalação abaixo
+`Agent()` de worker, no lugar de `<haiku|sonnet|opus>`, e pule a regra de escolha e a escalação abaixo
 (o override já é o tier máximo escolhido pelo usuário). Sem a chave, vale a regra abaixo. Não
 invente um id de modelo: só repasse o valor configurado.
 
-**Escolha do `model`:** `haiku` se todas as issues do grupo forem `chore` ou `fix` simples; `sonnet`
-se houver `feat`, `refactor` ou mais de 2 issues complementares. Se esgotar iterações, redespache
-uma vez com `sonnet`; esgotadas de novo (ou se o grupo já era `sonnet`), ejete a issue (Fase 5.f do
-`SKILL.md`).
+**Escolha do `model`** (referência testada: `scripts/lib/worker-policy.ts`; para calcular, `deno run -A
+scripts/worker-policy.ts model '{"group":[{"type":"feat","modules":1,"visual":false}]}'`). Em ordem:
+
+1. **`opus`** se alguma issue do grupo for **visual/frontend** (mesmo critério de
+   `frontend-design-enforcement.md`) ou tocar **mais de um módulo** (sinal do Gate de Spec/design;
+   issues `spike` não contam). É para tarefas complexas ou que pedem precisão, onde o custo do erro é
+   maior que o do modelo. `"opusDispatch": false` em `.claude/vetor/config.json` desliga este passo.
+2. **`haiku`** se todas as issues do grupo forem `chore` ou `fix` de um módulo só.
+3. **`sonnet`** nos demais casos (`feat`, `refactor` ou mais de 2 issues complementares).
+
+**Escalação:** se o worker esgotar as iterações, redespache **uma vez** no tier seguinte
+(`haiku` → `sonnet` → `opus`). Esgotado o `opus` (ou `sonnet` com `opusDispatch: false`, ou override
+`workerModel`), ejete a issue (Fase 5.f do `SKILL.md`). Anote no relatório o modelo de cada
+despacho e o motivo.
 
 ⚠️ **`isolation: "worktree"` é só para dispatch inicial (worktree ainda não existe).** Se o worktree
 já existe — retomada de sessão, redespacho após `BLOCKED_WAITING`, retomada de um grupo `SUSPENDED`
@@ -114,7 +124,7 @@ via frontmatter. Despache um subagente padrão sem `subagent_type`, instruindo-o
 Agent({
   description: "Grupo Lead #<N>: <título> (Resumo)",
   prompt: "Entre no diretório <path> e retome o trabalho usando a skill fix...",
-  model: "<haiku|sonnet>",
+  model: "<haiku|sonnet|opus>",
   run_in_background: true
 })
 ```

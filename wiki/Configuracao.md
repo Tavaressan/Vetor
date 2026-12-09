@@ -148,19 +148,34 @@ Para ligar, depois de medir (método em `skills/shared/references/worktree-prewa
 
 Sem a chave, ou com `false`, o `coordinator` não dispara o pre-warming, não reconcilia e não faz `claim`: o dispatch é sempre o clássico. A chave é um booleano de nível raiz, como `autoShipHeadless`, e o `/vetor:install` a preserva ao regerar o `config.json`. O estado do pre-warming fica em `.claude/vetor/prewarm.json` e `.claude/vetor/prewarm-pending.txt`.
 
-## Worker model override (`workerModel`)
+## Worker model and concurrency (#695)
 
 ```jsonc
-// .claude/vetor/config.json (read from the repository root)
-{ "workerModel": "<model alias or id>" }
+// .claude/vetor/config.json (read from the repository root); every key is optional
+{
+  "workerModel": "<model alias or id>",   // one model for every worker; wins over the rules below
+  "opusDispatch": false,                    // turn Opus off (default: on)
+  "maxConcurrentWorkers": 10                // upper bound only when you set it
+}
 ```
 
-By default the `coordinator` picks `haiku` for simple `chore`/`fix` groups and `sonnet` for the rest,
-and escalates from `haiku` to `sonnet` once. When `workerModel` is set, every worker `Agent()` uses
-that value instead and the rule and escalation are skipped. Use it to run workers on the strongest
-model your harness offers; Vetor does not validate or invent the value. Without the key nothing
-changes. `/vetor:install` preserves the key. It was added for the long-cycle experiment in
-[#695](https://github.com/Tavaressan/Vetor/issues/695).
+**Model per group.** Without `workerModel` the coordinator picks, in order: `opus` when an issue is
+visual/frontend work or touches more than one module; `haiku` when every issue is a simple one-module
+`chore`/`fix`; `sonnet` otherwise. A worker that exhausts its iterations is redispatched once on the
+next tier (`haiku` → `sonnet` → `opus`), then the issue is ejected. `opusDispatch: false` removes the
+Opus step and the last escalation. `workerModel` is passed through without validation and never
+escalates. The reference implementation is `scripts/lib/worker-policy.ts`
+(`deno run -A scripts/worker-policy.ts model '<json>'`). Opus costs more per token: the criteria are
+meant for work where precision matters more than price.
+
+**Concurrency.** There is no implicit limit of 5 any more, and `/vetor:install` no longer writes one.
+The recommendation `N_rec` is the width of the widest wave, capped by `maxConcurrentWorkers` only when
+you set it. Unattended (`--headless`) runs without a number stop at a soft ceiling of 8; interactive
+runs get a cost/noise warning above 8, and you can answer any value. Projects that already have
+`"maxConcurrentWorkers": 5` keep it as an explicit cap: raise or delete it to change that
+(`deno run -A scripts/worker-policy.ts cap --width <n> [--headless]` shows the result).
+
+`/vetor:install` preserves all three keys.
 
 ## Watchdog de workers parados do coordinator
 
