@@ -1,5 +1,6 @@
 AGENT_STATUS.md
 .claude/vetor/status/
+.claude/vetor/metrics/
 .claude/vetor/carry/
 .claude/vetor/cache/
 .claude/vetor/decision-inbox.json

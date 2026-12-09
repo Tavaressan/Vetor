@@ -69,7 +69,7 @@ Crie os diretórios do Vetor no projeto-alvo e garanta que os status files dos w
 
 ```bash
 mkdir -p .claude/vetor/status
-for entry in '.claude/vetor/status/' '.claude/vetor/decision-inbox.json' '.claude/vetor/goal-audit.json'; do
+for entry in '.claude/vetor/status/' '.claude/vetor/metrics/' '.claude/vetor/decision-inbox.json' '.claude/vetor/goal-audit.json'; do
   grep -qxF "$entry" .gitignore 2>/dev/null || echo "$entry" >> .gitignore
 done
 ```

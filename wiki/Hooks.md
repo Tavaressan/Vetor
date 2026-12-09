@@ -9,7 +9,7 @@ mecanismo que aplica uma política de fato — instrução em prompt o agente po
 |--------|---------|--------|-----------|
 | `PreToolUse` | `Bash\|Edit\|Write` | `safety-check.ts` / `safety-check-antigravity.ts` | Barra push para branch protegida; barra push/PR de worker não-GREEN; restringe escrita fora do worktree ao `issue-worker` (exceto status file e caminhos fora do repositório); em `Edit`/`Write`, correlaciona `agent_id` com o worktree resolvido para detectar cwd contaminado entre workers em paralelo (issue #63) |
 | `PostToolUse` | `Edit\|Write` | `check-edit.ts` | Em projetos Deno, roda `deno check` no arquivo editado e injeta o erro no contexto do agente; em Node/TypeScript o `tsc` é opt-in (`hooks.typecheckOnEdit`, ver [Configuração](Configuracao.md)) |
-| `SubagentStop` | `vetor:issue-worker` | `check-status.ts` | Impede o worker de encerrar sem status file em estado terminal |
+| `SubagentStop` | `vetor:issue-worker` | `check-status.ts` | Impede o worker de encerrar sem status file em estado terminal; ao permitir o término, grava as métricas do worker (ver abaixo) |
 | `SessionStart` | — | `session-check.ts` | Avisa se o projeto ainda não rodou `/vetor:install` |
 | `WorktreeCreate` | — | `prepare-worktree.ts` | Cria o worktree e prepara as dependências |
 
@@ -39,6 +39,32 @@ Em projetos Node/TypeScript o `tsc --noEmit` (projeto inteiro, 2,5 s a 14,4 s po
 diagnóstico a cada edição liga `hooks.typecheckOnEdit` em `.claude/vetor/config.json` (ou
 `VETOR_TYPECHECK_ON_EDIT=true`), e o hook passa a usar `--incremental` com `--tsBuildInfoFile` em
 `.claude/vetor/cache/`. O caminho Deno não mudou.
+
+## Worker metrics
+
+Part of the baseline for the cycle-length and overhead spike ([#695](https://github.com/Tavaressan/Vetor/issues/695)).
+When `check-status.ts` lets a worker stop in a terminal state, it appends one JSON line to
+`<repo-root>/.claude/vetor/metrics/workers.jsonl` (gitignored; `/vetor:install` adds the entry).
+
+A record holds numbers and identifiers only, never prompt, issue or tool-output text: branch, issue
+number, final status, iteration and budget, and, when a transcript is available, turns, tool calls,
+a heuristic count of ceremony tool calls (status writes, `verify-status`, skill/reference reads,
+memory MCP), token usage, model and duration. Writing the record is best effort and never changes
+the stop decision.
+
+The hook reads the transcript from `agent_transcript_path` in the `SubagentStop` payload. Without
+it (older Claude Code, or a harness that does not provide one) the record keeps the status fields
+and leaves the transcript fields `null`. Any harness can call the CLI directly:
+
+```bash
+deno run -A scripts/worker-metrics.ts record --branch <b> --transcript <jsonl> --harness <name>
+deno run -A scripts/worker-metrics.ts report --by status   # or model, issue, agentType, harness
+```
+
+`report` prints medians and always shows `n`; do not read conclusions into small groups. A worker
+that is resumed and stops again produces one record per stop.
+
+---
 
 ## Reutilizando a detecção de worktree em hooks externos ao plugin
 
