@@ -1,5 +1,5 @@
 // Frescor de worktree: garante que o cwd de um worker continua sendo um worktree válido
-// da raiz do projeto — dentro de `.claude/worktrees/` e ainda registrado em
+// da raiz do projeto — registrado em
 // `git worktree list`. Sem isso, um agente cujo worktree foi removido (ship) ou
 // aponta para fora da árvore esperada seguiria operando com um cwd stale/indevido.
 
@@ -31,9 +31,12 @@ export function evaluateFreshness(
   // mas o parâmetro é opcional para não quebrar chamadas diretas em teste.
   const who = agentType ?? "este agente";
 
-  if (!isWithin(toplevel, `${root}/.claude/worktrees`)) {
+  // Worktree fora de `.claude/worktrees` só é aceito se estiver registrado em `git worktree list`
+  // (ex.: worktrees gerenciados pelo ambiente, como o Orca — issue #690). Não registrado = indevido.
+  if (!isWithin(toplevel, `${root}/.claude/worktrees`) && !isListedWorktree(toplevel, porcelain)) {
     return `ERROR: worktree fora de ${root}/.claude/worktrees bloqueado pelo Vetor Safety Hook: ${toplevel}\n` +
-      `${who} só deve operar dentro de .claude/worktrees/<slug> na raiz do projeto.`;
+      `${who} só deve operar dentro de .claude/worktrees/<slug> na raiz do projeto ` +
+      "ou em um worktree registrado em `git worktree list`.";
   }
 
   if (!isListedWorktree(toplevel, porcelain)) {

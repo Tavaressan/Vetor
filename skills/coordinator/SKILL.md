@@ -336,6 +336,13 @@ A aprovação é o item 4 da entrevista consolidada: não há um segundo pedido 
 
 ### 3 — Fase de criação (nativa e serializada)
 
+**Sessão em worktree do ambiente (ex.: Orca):** se o cwd da sessão for um worktree linkado fora de
+`<repo-root>/.claude/worktrees/` (compare `git rev-parse --show-toplevel` com a primeira entrada de
+`git worktree list`), o safety hook aceita esse worktree por estar registrado, mas avise o usuário
+**antes do primeiro `Agent()`** que o ambiente gerencia o worktree da sessão e que workers com
+`isolation: "worktree"` serão criados sob ele. Se algum worker for bloqueado mesmo assim, a alternativa
+é rodar `/vetor:coordinator` do checkout principal. Nunca descubra isso só depois do dispatch.
+
 Leia `../shared/references/issue-coordinator-dispatch.md` para derivar slug/branch/status file e localizar o worktree real.
 Leia `../shared/references/memory-handoffs.md` ao retomar `--resume` ou ao preparar dispatch de issue dependente.
 Só com o opt-in `prewarmWorktrees` e se o pre-warming da Fase 1 rodou, aguarde o `start` terminar e
