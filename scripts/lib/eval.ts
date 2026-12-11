@@ -312,6 +312,8 @@ export interface Commit {
   /** ISO date. */
   date: string;
   files: string[];
+  /** Full commit message (subject and body), used to find explicit references. */
+  message?: string;
 }
 
 export type Outcome = "stable" | "reverted" | "fixed-forward";
@@ -321,12 +323,38 @@ export interface LabeledCommit extends Commit {
   evidence: string | null;
 }
 
+/** PR or issue number in the commit subject, e.g. `feat: x (#463)` gives 463. */
+export function prNumber(subject: string): number | null {
+  const m = /\(#(\d+)\)\s*$/.exec(subject);
+  return m ? Number(m[1]) : null;
+}
+
+/** Release/version bumps are bookkeeping, not changes a worker would be asked to make. */
+export function isBookkeeping(subject: string): boolean {
+  return /^(chore|fix)\((release|plugin)\)|\bbump\b|^chore: bump|^chore\(release\)/i.test(subject);
+}
+
+export interface LabelOptions {
+  windowDays?: number;
+  /**
+   * When true, a later `fix` only counts as fixing forward if its message references the original
+   * change (`#<pr>` or the short sha). Measured on this repo, file overlap alone was a weak signal.
+   */
+  requireReference?: boolean;
+}
+
 /**
  * Ground truth from outcomes, not review comments: a commit is `reverted` when a later commit
- * reverts it, `fixed-forward` when a later `fix` commit within `windowDays` touches the same files,
- * and `stable` otherwise. Commits must be ordered oldest first.
+ * reverts it, `fixed-forward` when a later `fix` commit within the window touches the same files
+ * (and, with `requireReference`, names the original), and `stable` otherwise. Commits must be
+ * ordered oldest first.
  */
-export function labelOutcomes(commits: Commit[], windowDays = 14): LabeledCommit[] {
+export function labelOutcomes(
+  commits: Commit[],
+  options: LabelOptions | number = {},
+): LabeledCommit[] {
+  const opts = typeof options === "number" ? { windowDays: options } : options;
+  const windowDays = opts.windowDays ?? 14;
   const DAY = 86_400_000;
   return commits.map((c, i) => {
     const later = commits.slice(i + 1);
@@ -335,10 +363,17 @@ export function labelOutcomes(commits: Commit[], windowDays = 14): LabeledCommit
     );
     if (reverted) return { ...c, outcome: "reverted", evidence: reverted.sha };
     const t = Date.parse(c.date);
+    const pr = prNumber(c.subject);
+    const refers = (l: Commit) => {
+      const text = l.message ?? l.subject;
+      return (pr !== null && new RegExp(`#${pr}\\b`).test(text)) ||
+        text.includes(c.sha.slice(0, 7));
+    };
     const fixForward = later.find((l) =>
       /^fix(\(|:|!)/i.test(l.subject) &&
       Date.parse(l.date) - t <= windowDays * DAY &&
-      l.files.some((f) => c.files.includes(f))
+      l.files.some((f) => c.files.includes(f)) &&
+      (!opts.requireReference || refers(l))
     );
     if (fixForward) return { ...c, outcome: "fixed-forward", evidence: fixForward.sha };
     return { ...c, outcome: "stable", evidence: null };

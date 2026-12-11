@@ -5,9 +5,11 @@ import {
   type EvalCase,
   gradeCase,
   graduationEvidence,
+  isBookkeeping,
   isHeldOut,
   labelOutcomes,
   type Observation,
+  prNumber,
   score,
   shouldRollBack,
   validateCase,
@@ -123,4 +125,34 @@ Deno.test("labelOutcomes: reverted, fixed-forward within window, stable otherwis
     ["5", "stable", null],
   ]);
   assertEquals(labelOutcomes(commits, 2)[0].outcome, "stable");
+});
+
+Deno.test("labelOutcomes: requireReference ignores a same-file fix that never names the change", () => {
+  const commits = [
+    { sha: "abcdef1234", subject: "feat: add thing (#10)", date: "2026-01-01", files: ["a.ts"] },
+    {
+      sha: "2",
+      subject: "fix: unrelated tweak",
+      date: "2026-01-02",
+      files: ["a.ts"],
+      message: "fix: unrelated tweak\n",
+    },
+    {
+      sha: "3",
+      subject: "fix: repair thing",
+      date: "2026-01-03",
+      files: ["a.ts"],
+      message: "fix: repair thing\n\nFollow-up to #10",
+    },
+  ];
+  assertEquals(labelOutcomes(commits)[0].evidence, "2");
+  assertEquals(labelOutcomes(commits, { requireReference: true })[0].evidence, "3");
+  assertEquals(labelOutcomes(commits.slice(0, 2), { requireReference: true })[0].outcome, "stable");
+});
+
+Deno.test("isBookkeeping and prNumber", () => {
+  assertEquals(isBookkeeping("chore: bump version to 0.5.1"), true);
+  assertEquals(isBookkeeping("feat: real change (#5)"), false);
+  assertEquals(prNumber("feat: x (#463)"), 463);
+  assertEquals(prNumber("feat: x"), null);
 });

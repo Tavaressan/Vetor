@@ -1,6 +1,6 @@
 // CLI over scripts/lib/eval.ts (#702). Offline: it never starts a worker or calls a model.
 //
-//   deno run -A scripts/eval.ts mine [--limit N] [--since <date>] [--window <days>]   # candidate cases from git history
+//   deno run -A scripts/eval.ts mine [--limit N] [--since <date>] [--window <days>] [--loose]   # candidate cases from git history
 //   deno run -A scripts/eval.ts observe --base <sha> [--tests-passed|--tests-failed] [--status GREEN]
 //   deno run -A scripts/eval.ts grade <cases.json> <observations.json>
 //   deno run -A scripts/eval.ts compare <results-a.json> <results-b.json>
@@ -18,6 +18,7 @@ import {
   type EvalCase,
   gradeCase,
   graduationEvidence,
+  isBookkeeping,
   isHeldOut,
   type IssueType,
   labelOutcomes,
@@ -47,15 +48,21 @@ function commitsFromGit(limit: number, since?: string): Commit[] {
     "--no-merges",
     "--reverse",
     "--name-only",
-    "--format=%x1e%H%x1f%s%x1f%cI",
+    "--format=%x1e%H%x1f%s%x1f%cI%x1f%b%x1d",
     `-n${limit}`,
   ];
   if (since) args.push(`--since=${since}`);
   const raw = git(args);
   return raw.split("\x1e").filter((b) => b.trim()).map((block) => {
-    const [head, ...rest] = block.split("\n");
-    const [sha, subject, date] = head.split("\x1f");
-    return { sha, subject, date, files: rest.filter(Boolean) };
+    const [meta, filesPart = ""] = block.split("\x1d");
+    const [sha, subject, date, body = ""] = meta.split("\x1f");
+    return {
+      sha,
+      subject,
+      date,
+      message: `${subject}\n${body}`,
+      files: filesPart.split("\n").filter(Boolean),
+    };
   });
 }
 
@@ -65,13 +72,18 @@ if (cmd === "mine") {
   const limit = Number(flag("--limit") ?? 200) || 200;
   const labeled = labelOutcomes(
     commitsFromGit(limit, flag("--since")),
-    Number(flag("--window") ?? 14) || 14,
+    {
+      windowDays: Number(flag("--window") ?? 14) || 14,
+      requireReference: !Deno.args.includes("--loose"),
+    },
   );
   const cases = labeled.flatMap((c) => {
     const type = typeOf(c.subject);
     // A case needs a parent to start from and a clear outcome label; docs-only commits add noise.
     const parent = git(["rev-parse", `${c.sha}^`]).trim();
-    if (!type || type === "docs" || !/^[0-9a-f]{40}$/.test(parent)) return [];
+    if (!type || type === "docs" || isBookkeeping(c.subject) || !/^[0-9a-f]{40}$/.test(parent)) {
+      return [];
+    }
     const id = c.sha.slice(0, 12);
     const evalCase: EvalCase & { outcome: string; evidence: string | null; subject: string } = {
       id,
