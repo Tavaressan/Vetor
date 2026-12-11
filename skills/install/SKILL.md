@@ -189,6 +189,30 @@ do install" de `../shared/references/autonomous-permissions.md`: ela checa as re
 acrescenta com anuência e sem alterar nada do que existe, e recomenda `/auto-mode-setup` e
 `/fewer-permission-prompts` sem dispará-los.
 
+### 2.e — Detectar outros harnesses e propor delegação (opcional)
+
+Delegar tarefas mecânicas a outro CLI de IA instalado poupa tokens do harness principal. Este passo
+só detecta e propõe; nada é gravado sem anuência.
+
+```bash
+deno run -A "$SKILL_DIR/../../scripts/detect-delegation.ts" [--headless]
+```
+
+A detecção é passiva (procura `agy`, `opencode`, `codex`, `copilot`, `cursor-agent`, `qwen` e `kiro-cli` no PATH, nunca executa os CLIs). O JSON traz
+`available`, `preferred` (de `delegation.preferredRuntime`) e `selection`.
+
+1. `available` vazio, ou `preferred` já configurado: registre o estado e siga. Não pergunte.
+2. Sessão `--headless`: só reporte os detectados no sumário; sem interlocutor, a delegação não é tácita.
+3. Caso contrário, faça **uma** pergunta via `AskUserQuestion`: liste os detectados e explique o escopo
+   (o runtime rascunha texto, logs e resoluções de conflito; o Vetor valida; merge, testes e commit
+   ficam com o agente; grupos inteiros só pelo contrato de `issue-coordinator-dispatch.md`, "Dispatch para runtime
+   externo"). Opções: um runtime detectado por vez, ou "não delegar". Em harness sem perguntas
+   estruturadas, pergunte no chat.
+4. Em um runtime escolhido, rode `detect-delegation.ts --save <runtime>` (só grava
+   `delegation.preferredRuntime`). Em "não delegar", não grave nada: as skills seguem inline.
+
+Registre "salvo: <runtime>", "já configurado", "recusado", "nenhum detectado" ou "só reportado (headless)".
+
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
 Após a criação/validação dos arquivos, exiba uma mensagem informativa clara e amigável para o desenvolvedor:
@@ -208,6 +232,7 @@ Arquivos configurados:
 - [<x ou ->] CLAUDE.md — bloco de capacidades <inserido | atualizado | ignorado (importa @AGENTS.md) | não encontrado (arquivo ausente)>
 - [<x ou ->] AGENTS.md — bloco de capacidades <inserido | atualizado | não encontrado (arquivo ausente)>
 - [<x ou ->] .ai-memory.toml — escopo do ai-memory <criado | já existia | recusado>
+- [<x ou ->] Delegação multi-harness <salvo: runtime | já configurado | recusado | nenhum detectado | só reportado (headless)>
 - [<x ou ->] Permissões para fluxos autônomos <acrescentadas em settings.json | acrescentadas em settings.local.json | já configuradas | recusado | não se aplica>
 
 Próximos passos recomendados:

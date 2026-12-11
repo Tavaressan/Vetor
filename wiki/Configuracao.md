@@ -12,7 +12,7 @@ Tudo aqui é opcional — o Vetor funciona sem nenhuma dessas etapas, mas elas r
 - Git com suporte a worktrees (`git worktree`)
 - *(opcional)* Node/`npx` — necessário apenas para o MCP `chrome-devtools`
 - *(opcional)* Docker com o plugin `docker mcp` — necessário apenas para o MCP `docker`
-- *(opcional)* `agy`/`opencode`/`codex` CLI no PATH para delegação agnóstica de runtime
+- *(opcional)* `agy`/`opencode`/`codex`/`copilot`/`cursor-agent`/`qwen`/`kiro-cli` CLI no PATH para delegação agnóstica de runtime
 
 ## Testes por projeto
 
@@ -94,6 +94,10 @@ Para evitar prompts repetitivos manualmente, configure `.claude/settings.json` n
       "Bash(agy:*)",
       "Bash(opencode:*)",
       "Bash(codex:*)",
+      "Bash(copilot:*)",
+      "Bash(cursor-agent:*)",
+      "Bash(qwen:*)",
+      "Bash(kiro-cli:*)",
       "Bash(deno run:*)",
       "Bash(deno task:*)",
       "Bash(deno test:*)",
@@ -197,13 +201,29 @@ O `vetor-status.sh` (tabela de monitoramento do `coordinator`) só chama `gh pr 
 
 ## Delegação de tarefas a um runtime externo (agnóstica de provedor)
 
-Para economizar tokens, as skills podem delegar tarefas mecânicas de baixo risco a um CLI externo de IA disponível (Gemini/`agy`, OpenCode/`opencode`, Codex/`codex`), seguindo o padrão **o runtime delegado rascunha, Claude valida**. A escolha do runtime é dinâmica: disponibilidade no PATH × preferência configurada em `.claude/vetor/config.json` (`delegation.preferredRuntime`) × anuência explícita do usuário quando houver 2+ candidatos disponíveis e nenhuma preferência registrada.
+Para economizar tokens, as skills podem delegar tarefas mecânicas de baixo risco a um CLI externo de IA disponível (Gemini/`agy`, OpenCode/`opencode`, Codex/`codex`, Copilot/`copilot`, Cursor/`cursor-agent`, Qwen/`qwen`, Kiro/`kiro-cli`), seguindo o padrão **o runtime delegado rascunha, Claude valida**. A escolha do runtime é dinâmica: disponibilidade no PATH × preferência configurada em `.claude/vetor/config.json` (`delegation.preferredRuntime`) × anuência explícita do usuário quando houver 2+ candidatos disponíveis e nenhuma preferência registrada.
 
 - Resumir logs de CI longos antes do diagnóstico (`ship`, `fix-loop`)
 - Rascunhar corpos de issue (`backlog`)
 - Rascunhar mensagens de commit e relatórios (`guardian`)
 
 É **totalmente opcional**: se nenhum dos CLIs estiver no PATH, as skills fazem tudo inline. Qualquer falha do CLI delegado (não só ausência do binário) também cai para o caminho inline, sem retry. A decisão de merge **nunca** é delegada — fica sempre com o Claude. Mudanças de código e resolução de conflitos podem ser delegadas como rascunho mediante proposta prévia de escopo ao desenvolvedor e validação pelos testes. Detalhes em `skills/shared/references/delegate-to-runtime.md`.
+
+O `/vetor:install` detecta (só no PATH, sem executar nada) quais desses CLIs existem e, em sessão interativa, propõe escolher um e grava `delegation.preferredRuntime` com a anuência do usuário (`scripts/detect-delegation.ts`). Em `--headless` apenas reporta.
+
+## Dosagem do code-review (`review`)
+
+Bloco opcional de `.claude/vetor/config.json` que controla quando o `code-review` roda, para poupar tokens:
+
+```json
+{ "review": { "mode": "risk", "maxLines": 400 } }
+```
+
+- `mode: "risk"` (padrão): revisa só grupos com sinal de risco — visual/frontend, 2 ou mais módulos, worker escalado de modelo, diff acima de `maxLines` (padrão 400) ou paths sensíveis (`.env`, workflows de CI, hooks, migrations, auth/secret/credential/token/permission/safety/security/crypto/password/payment/billing). Os demais pulam o review local e o do `ship`.
+- `mode: "batch"`: um único review para os grupos já `GREEN` no momento do despacho (uma seção por branch). Não retém nenhum grupo esperando os outros; quem termina depois entra no próximo lote.
+- `mode: "always"`: um por grupo (comportamento anterior). `mode: "off"`: nenhum.
+
+O `/vetor:install` preserva o bloco. A regra é determinística e testada em `scripts/lib/review-policy.ts`; `scripts/review-policy.ts check` mostra a decisão para a branch atual.
 
 ---
 
