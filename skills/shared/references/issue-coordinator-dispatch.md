@@ -396,7 +396,7 @@ decisão da Fase 6; esta seção define apenas o contrato do despacho.
 
 ### Dispatch para runtime externo (contrato mínimo de delegação)
 
-Quando o coordinator delegar o desenvolvimento de um grupo de issues a um runtime externo de IA (Gemini/`agy`, OpenCode/`opencode`, Codex/`codex` — conforme `delegate-to-runtime.md`), é **obrigatório** seguir o contrato mínimo:
+Quando o coordinator delegar o desenvolvimento de um grupo de issues a um runtime externo de IA (Gemini/`agy`, OpenCode/`opencode`, Codex/`codex`, Copilot, Cursor, Qwen, Kiro — conforme `delegate-to-runtime.md`), é **obrigatório** seguir o contrato mínimo:
 
 1. **Worktree próprio**:
    - Provisione um worktree isolado exclusivo para a execução do runtime externo (via `worktree-create`), nunca compartilhando o root nem o worktree de outro agente.
