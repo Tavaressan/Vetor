@@ -1,5 +1,6 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
+  classifyHiddenTestFailure,
   clusterFailures,
   compareRuns,
   type EvalCase,
@@ -155,4 +156,16 @@ Deno.test("isBookkeeping and prNumber", () => {
   assertEquals(isBookkeeping("feat: real change (#5)"), false);
   assertEquals(prNumber("feat: x (#463)"), 463);
   assertEquals(prNumber("feat: x"), null);
+});
+
+Deno.test("classifyHiddenTestFailure: missing modules or symbols are unfair, assertion failures are not", () => {
+  assertEquals(
+    classifyHiddenTestFailure('error: Module not found "file:///x/scripts/lib/mcp.ts"'),
+    "unfair",
+  );
+  assertEquals(
+    classifyHiddenTestFailure("TS2305 [ERROR]: Module has no exported member 'x'"),
+    "unfair",
+  );
+  assertEquals(classifyHiddenTestFailure("FAILED | 22 passed | 1 failed"), "failed");
 });

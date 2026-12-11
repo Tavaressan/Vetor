@@ -379,3 +379,15 @@ export function labelOutcomes(
     return { ...c, outcome: "stable", evidence: null };
   });
 }
+
+/**
+ * Hidden tests copied from the original fix can import modules or symbols the issue never names.
+ * That failure says nothing about the agent, so it is reported as `unfair` and not counted as a miss.
+ */
+export function classifyHiddenTestFailure(output: string): "unfair" | "failed" {
+  const text = output.replace(/\x1b\[[0-9;]*m/g, "");
+  return /Module not found|Cannot find module|has no exported member|Relative import path .* not prefixed|TS2305|TS2307|TS2339/
+      .test(text)
+    ? "unfair"
+    : "failed";
+}

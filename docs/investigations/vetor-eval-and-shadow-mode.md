@@ -85,10 +85,38 @@ Total spend for the 9 runs: about $1.6 ($1.8 with the discarded first test run).
 - **Known limits:** hidden tests can depend on names the issue never mentions; the issue text is
   read as it is today (later edits are not recoverable); the three cases come from the same repo and period.
 
+## Second replay: 12 harder fix cases (`docs/investigations/data/eval-replay-batch2-2026-12-11.json`)
+
+Same profile as above (bare issue prompt, no Vetor skills), sonnet (cap $1.50) and haiku (cap $0.30)
+on 12 more bug-fix cases of 46-294 changed lines in the original fix. Spend: about $3.35.
+
+Combined with the first 3 cases, 15 cases; one (`9d818d2f907f`) is **unfair** (its hidden test
+imports `scripts/lib/mcp.ts`, a module the issue never names) and is excluded, leaving 14.
+
+| | sonnet | haiku |
+|---|---:|---:|
+| passes hidden tests | 7 of 14 | 5 of 14 |
+| cost per case | $0.17-0.39 | $0.01-0.04 |
+
+Per case: both pass 5, sonnet only 2, haiku only 0, neither 7. Exact McNemar test on the 2-vs-0
+split: p = 0.5.
+
+- **Distinguishing a worse profile: still not met.** The direction is the expected one (sonnet ahead),
+  but 2 discordant cases out of 14 cannot support a claim. The two sonnet-only cases (`12bd0acc5b4e`,
+  `b1a690f94c05`) are cases where haiku's own edit broke type checking in the repo.
+- **Half of the set fails for both profiles (7 of 14).** Reading the failures, at least four hidden
+  tests check an edge the issue does not state (for example a shell line-continuation case added in
+  a review follow-up of the same PR). This is the underspecified-expectation problem the spike
+  warns about: such cases cannot discriminate profiles and should be dropped or have their criteria
+  made explicit before any comparison is trusted.
+- **New guard:** `classifyHiddenTestFailure` reports a hidden test that fails on a missing module or
+  symbol as `unfair` (`testsPassed: null`) instead of a miss. It only catches that one pattern.
+- **Cost:** about $0.25 per case for sonnet, so a 20-case run is about $5 per profile.
+
 ## Decision criteria status (fixed in the issue)
 
 - *Replay reproducible, acceptable cost, distinguishes a worse profile:* reproducible on pass/fail and
-  cheap (above); **distinguishing a worse profile is not met** at n = 3.
+  cheap; **distinguishing a worse profile is not met** (14 usable cases, 2 discordant, p = 0.5).
 - *Shadow mode without writes outside worktree and PR:* **not built.**
 - *Relax a review gate only with evidence and a rollback trigger:* the arithmetic exists
   (`graduationEvidence` needs n ≥ 20 per type and a Wilson lower bound ≥ 0.9; `shouldRollBack` fires
@@ -96,6 +124,8 @@ Total spend for the 9 runs: about $1.6 ($1.8 with the discarded first test run).
 
 ## Next
 
-1. Grow the set to 15-20 cases, favoring harder ones, with a human label pass on a small sample.
-2. Run the Vetor `fix` profile against the bare-prompt profile on the same cases.
+1. Clean the set: drop or restate the cases whose expected result the issue does not state, and
+   keep only cases that discriminate. Have a human label a small sample.
+2. Run the Vetor `fix` profile against the bare prompt on the cleaned set (needs a way to run the
+   plugin's worker headless outside the user's session; not built).
 3. Shadow mode and graduation only after that.

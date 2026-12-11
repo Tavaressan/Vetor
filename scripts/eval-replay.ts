@@ -10,7 +10,7 @@
 // Hidden tests: the test files the original fix commit changed are copied into the worktree after
 // the agent finishes, and only those are run to decide `testsPassed`.
 
-import type { EvalCase, Observation } from "./lib/eval.ts";
+import { classifyHiddenTestFailure, type EvalCase, type Observation } from "./lib/eval.ts";
 
 const flag = (name: string): string | undefined => {
   const i = Deno.args.indexOf(name);
@@ -136,8 +136,18 @@ if (testFiles.length > 0) {
     }
   }
   const t = await run("mise", ["exec", "deno", "--", "deno", "test", "-A", ...testFiles], wt);
-  testsPassed = t.ok;
-  testDetail = t.ok ? "hidden tests passed" : (t.err + t.out).slice(-400);
+  const detail = t.err + t.out;
+  if (t.ok) {
+    testsPassed = true;
+    testDetail = "hidden tests passed";
+  } else if (classifyHiddenTestFailure(detail) === "unfair") {
+    // The tests depend on names the issue never states: not evidence about the agent.
+    testsPassed = null;
+    testDetail = "unfair: hidden tests import names the issue does not state";
+  } else {
+    testsPassed = false;
+    testDetail = detail.slice(-400);
+  }
 }
 
 const observation: Observation = {
