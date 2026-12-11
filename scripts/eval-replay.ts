@@ -3,7 +3,7 @@
 // request and always with a budget cap. It never pushes, commits or opens a PR.
 //
 //   deno run -A scripts/eval-replay.ts --case <id> --cases <mined.json> [--model sonnet]
-//        [--max-budget 1.5] [--agent-cmd claude]
+//        [--max-budget 1.5] [--agent-cmd claude] [--criteria <file.json>] [--keep-diff <dir>]
 //
 // Frozen input: the case's `baseSha` and the text of the issue closed by the case's PR (as it is
 // today; later edits to the issue are not recoverable, which is a known limit).
@@ -61,16 +61,31 @@ if (!pr) {
   console.error("[vetor] case has no PR number in its subject");
   Deno.exit(2);
 }
-const closing = JSON.parse(
+const closing: number[] = (JSON.parse(
   (await run("gh", ["pr", "view", pr, "--json", "closingIssuesReferences"])).out,
-).closingIssuesReferences?.[0]?.number;
-if (!closing) {
+).closingIssuesReferences ?? []).map((r: { number: number }) => r.number);
+if (closing.length === 0) {
   console.error("[vetor] PR closes no issue; no frozen input available");
   Deno.exit(2);
 }
-const issue = JSON.parse(
-  (await run("gh", ["issue", "view", String(closing), "--json", "title,body"])).out,
-);
+// Every issue the PR closes is part of the input: the original fix answered all of them, so hidden
+// tests may check any of them. (Feeding only the first one made such cases look unfair.)
+const issues: { title: string; body: string }[] = [];
+for (const n of closing) {
+  issues.push(
+    JSON.parse((await run("gh", ["issue", "view", String(n), "--json", "title,body"])).out),
+  );
+}
+// Optional explicit criteria for cases whose expectation the issue text leaves implicit.
+const criteriaPath = flag("--criteria");
+let extra = "";
+if (criteriaPath) {
+  const all = JSON.parse(Deno.readTextFileSync(criteriaPath));
+  const list = all[caseId]?.extraCriteria as string[] | undefined;
+  if (list?.length) {
+    extra = `\n\nAdditional acceptance criteria:\n${list.map((c) => `- ${c}`).join("\n")}`;
+  }
+}
 
 const dir = await Deno.makeTempDir({ prefix: `vetor-replay-${caseId}-` });
 const wt = `${dir}/wt`;
@@ -80,9 +95,12 @@ if (!added.ok) {
   Deno.exit(1);
 }
 
-const prompt = `Resolve this issue in the repository in the current directory.\n\n` +
-  `Title: ${issue.title}\n\n${issue.body}\n\n` +
-  `Make the code change and add or update tests. Do not commit and do not push.`;
+const prompt =
+  `Resolve ${
+    issues.length > 1 ? "these issues" : "this issue"
+  } in the repository in the current directory.\n\n` +
+  issues.map((i) => `Title: ${i.title}\n\n${i.body}`).join("\n\n---\n\n") + extra +
+  `\n\nMake the code change and add or update tests. Do not commit and do not push.`;
 
 const started = Date.now();
 const agent = await run(
@@ -119,6 +137,15 @@ let changedLines = 0;
 for (const row of (await run("git", ["diff", "--numstat", evalCase.baseSha], wt)).out.split("\n")) {
   const [a, d] = row.split("\t");
   changedLines += (Number(a) || 0) + (Number(d) || 0);
+}
+
+const keepDir = flag("--keep-diff");
+if (keepDir) {
+  await Deno.mkdir(keepDir, { recursive: true });
+  await Deno.writeTextFile(
+    `${keepDir}/${caseId}_${flag("--model") ?? "sonnet"}.patch`,
+    (await run("git", ["diff", evalCase.baseSha], wt)).out,
+  );
 }
 
 // Hidden tests: the test files the original fix changed.

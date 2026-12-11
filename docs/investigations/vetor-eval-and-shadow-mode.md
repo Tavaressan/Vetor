@@ -113,10 +113,45 @@ split: p = 0.5.
   symbol as `unfair` (`testsPassed: null`) instead of a miss. It only catches that one pattern.
 - **Cost:** about $0.25 per case for sonnet, so a 20-case run is about $5 per profile.
 
+## Label review and cleaned set (`docs/investigations/data/eval-set-v1.json`)
+
+The 7 cases that failed under both profiles were reviewed (the maintainer agreed with the first read;
+reading the full issues then changed two verdicts). Result:
+
+| Case | Verdict | Why |
+|---|---|---|
+| `cd7fe3e60bc6`, `0f1446d17f5b` | dropped | the hidden check is a line-continuation edge added in review of the same PR |
+| `022e29550f13` | **runner defect, not unfair** | the PR closes #322 and #324 and the runner fed only #322; with both issues, both profiles pass |
+| `7ea4635fb29d` | dropped for scope | PR closes #488 and #490, 18 added tests; with both issues fed, 6 hidden tests still fail for both and check behavior neither issue states |
+| `7579acec70c7`, `853deb89b1ac` | explicit criteria added | the expectation was implicit; criteria are derived from the hidden tests and appended to the prompt |
+| `8b5de100ce6b` | dropped | the hidden test asserts exact stderr wording the issue never specifies; the agent's behavior (exit codes) was right |
+| `9d818d2f907f` | dropped (earlier) | imports a module the issue never names |
+
+Two lessons for any future case: feed every issue the PR closes, and reject hidden tests that assert
+message wording.
+
+Rerun on the 5 touched cases (`eval-replay-batch3-2026-12-11.json`, about $1.5) and the cleaned set
+of 10 cases:
+
+| | sonnet | haiku |
+|---|---:|---:|
+| passes hidden tests | 10 of 10 | 7 of 10 |
+
+Per case: both pass 7, sonnet only 3 (`12bd0acc5b4e`, `b1a690f94c05`, `7579acec70c7`), haiku only 0.
+Exact McNemar on 3-vs-0: p = 0.25.
+
+- **Distinguishing a worse profile: closer, still not demonstrated.** The direction is the expected
+  one and the three discordant cases are real (haiku's edits broke type checks or missed the
+  second-layer rule), but n = 10 cannot carry a significance claim.
+- **Forking-paths warning.** The set was cleaned after looking at the results. Cleaning for unfair
+  expectations is legitimate, but it makes this comparison exploratory; confirm on cases not used here.
+- **Ceiling.** Sonnet passes 10 of 10, so this set cannot reveal a stronger profile being better.
+  Harder cases are needed for that.
+
 ## Decision criteria status (fixed in the issue)
 
 - *Replay reproducible, acceptable cost, distinguishes a worse profile:* reproducible on pass/fail and
-  cheap; **distinguishing a worse profile is not met** (14 usable cases, 2 discordant, p = 0.5).
+  cheap; **distinguishing a worse profile is not met** (14 usable cases, 2 discordant, p = 0.5); after cleaning, 3 discordant of 10, p = 0.25, still below the bar.
 - *Shadow mode without writes outside worktree and PR:* **not built.**
 - *Relax a review gate only with evidence and a rollback trigger:* the arithmetic exists
   (`graduationEvidence` needs n ≥ 20 per type and a Wilson lower bound ≥ 0.9; `shouldRollBack` fires
@@ -124,8 +159,7 @@ split: p = 0.5.
 
 ## Next
 
-1. Clean the set: drop or restate the cases whose expected result the issue does not state, and
-   keep only cases that discriminate. Have a human label a small sample.
-2. Run the Vetor `fix` profile against the bare prompt on the cleaned set (needs a way to run the
-   plugin's worker headless outside the user's session; not built).
+1. Add fresh cases (not used above) to confirm the haiku-vs-sonnet gap, including harder ones.
+2. Run the Vetor `fix` profile against the bare prompt on the set (needs a way to run the plugin's
+   worker headless outside the user's session; not built).
 3. Shadow mode and graduation only after that.
