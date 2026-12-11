@@ -148,6 +148,34 @@ Exact McNemar on 3-vs-0: p = 0.25.
 - **Ceiling.** Sonnet passes 10 of 10, so this set cannot reveal a stronger profile being better.
   Harder cases are needed for that.
 
+## Fresh cases (`eval-set-v2.json`, `eval-replay-batch4-2026-12-11.json`)
+
+`eval.ts select` now applies fairness guards before any agent runs: every closing issue present,
+hidden `_test.ts` files, relative imports and imported symbols that exist at the base commit, and no
+message-wording assertions. Over 900 commits (246 candidates, none used in v1):
+
+| Stage | Cases |
+|---|---:|
+| mined candidates | 246 |
+| pass the static guards | 8 |
+| pass a manual read of the hidden tests | 6 |
+| usable after the replay (runtime guard and results) | 3 |
+
+Replay of the 6 (sonnet and haiku, about $1.9): three pass in both (`21316ce49f1c`, `2f7cc952ead4`,
+`68f94f7c4a7b`); two are flagged unfair at run time (`5c5b1f96170f`, `97432bc00341`: the tests import
+names the issue does not state, which the static guard missed); `48aa528ecb05` fails in both because
+its issue lists fix options "to be decided" and the tests use a CLI interface the issue never specifies.
+
+- **The sonnet-vs-haiku gap did not replicate.** On the 3 fresh usable cases both profiles pass, so no
+  new discordant case. The cleaned v1 gap (3 of 10) stays unconfirmed: v1 plus v2 is sonnet 13 of 13,
+  haiku 10 of 13, still 3-vs-0, p = 0.25.
+- **Supply is the bottleneck.** About 1% of this repository's commits yield a fair, runnable case
+  (3 of 246). Growing the set to a size that can carry a significance claim from this history alone is
+  unrealistic; cases would need another source (synthetic mutations of working code with a stated
+  behavior, or other repositories).
+- **Guard limits:** static checks missed message-substring assertions written as `result.includes(...)`
+  and symbols whose path resolution differs; a manual read and the runtime guard caught them.
+
 ## Decision criteria status (fixed in the issue)
 
 - *Replay reproducible, acceptable cost, distinguishes a worse profile:* reproducible on pass/fail and
@@ -159,7 +187,8 @@ Exact McNemar on 3-vs-0: p = 0.25.
 
 ## Next
 
-1. Add fresh cases (not used above) to confirm the haiku-vs-sonnet gap, including harder ones.
+1. Decide the case source: synthetic mutations with a stated behavior, or other repositories. History
+   mining alone yields about 1% usable cases.
 2. Run the Vetor `fix` profile against the bare prompt on the set (needs a way to run the plugin's
    worker headless outside the user's session; not built).
 3. Shadow mode and graduation only after that.

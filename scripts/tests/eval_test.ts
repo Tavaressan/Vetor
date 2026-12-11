@@ -4,8 +4,10 @@ import {
   clusterFailures,
   compareRuns,
   type EvalCase,
+  exportsSymbol,
   gradeCase,
   graduationEvidence,
+  hiddenTestRisks,
   isBookkeeping,
   isHeldOut,
   labelOutcomes,
@@ -168,4 +170,21 @@ Deno.test("classifyHiddenTestFailure: missing modules or symbols are unfair, ass
     "unfair",
   );
   assertEquals(classifyHiddenTestFailure("FAILED | 22 passed | 1 failed"), "failed");
+});
+
+Deno.test("hiddenTestRisks: finds relative imports and message-wording assertions", () => {
+  const src =
+    `import { a } from "../lib/a.ts";\nimport { b } from "./b.ts";\nimport { c } from "@std/assert";\n` +
+    `assertStringIncludes(err, "x");\nassertEquals(result.stderr.includes("y"), true);\nassertEquals(1, 1);`;
+  const r = hiddenTestRisks(src);
+  assertEquals(r.relativeImports, ["../lib/a.ts", "./b.ts"]);
+  assertEquals(r.wordingAssertions, 2);
+  assertEquals(hiddenTestRisks("assertEquals(a, b);").wordingAssertions, 0);
+  assertEquals(r.importedSymbols, [{ path: "../lib/a.ts", names: ["a"] }, {
+    path: "./b.ts",
+    names: ["b"],
+  }]);
+  assertEquals(exportsSymbol("export function foo() {}\nexport { bar, baz }", "foo"), true);
+  assertEquals(exportsSymbol("export { bar, baz }", "baz"), true);
+  assertEquals(exportsSymbol("function foo() {}", "foo"), false);
 });

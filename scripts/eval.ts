@@ -1,6 +1,7 @@
 // CLI over scripts/lib/eval.ts (#702). Offline: it never starts a worker or calls a model.
 //
 //   deno run -A scripts/eval.ts mine [--limit N] [--since <date>] [--window <days>] [--loose]   # candidate cases from git history
+//   deno run -A scripts/eval.ts select <mined.json> [--min-lines N] [--max-lines N] [--exclude id,id]
 //   deno run -A scripts/eval.ts observe --base <sha> [--tests-passed|--tests-failed] [--status GREEN]
 //   deno run -A scripts/eval.ts grade <cases.json> <observations.json>
 //   deno run -A scripts/eval.ts compare <results-a.json> <results-b.json>
@@ -16,8 +17,10 @@ import {
   type Commit,
   compareRuns,
   type EvalCase,
+  exportsSymbol,
   gradeCase,
   graduationEvidence,
+  hiddenTestRisks,
   isBookkeeping,
   isHeldOut,
   type IssueType,
@@ -28,6 +31,10 @@ import {
 function git(args: string[]): string {
   const out = new Deno.Command("git", { args, stdout: "piped", stderr: "null" }).outputSync();
   return out.success ? new TextDecoder().decode(out.stdout) : "";
+}
+
+function gitOk(args: string[]): boolean {
+  return new Deno.Command("git", { args, stdout: "null", stderr: "null" }).outputSync().success;
 }
 
 const flag = (name: string): string | undefined => {
@@ -106,6 +113,108 @@ if (cmd === "mine") {
   const byOutcome: Record<string, number> = {};
   for (const c of cases) byOutcome[c.outcome] = (byOutcome[c.outcome] ?? 0) + 1;
   console.log(JSON.stringify({ total: cases.length, byOutcome, cases }));
+} else if (cmd === "select") {
+  // Replay candidates with the fairness guards applied before any agent runs: every closing issue
+  // present, hidden test files exist, test imports exist at the base commit, no wording assertions.
+  const list = readJson<{ cases: (EvalCase & { subject?: string })[] }>(Deno.args[1]).cases;
+  const minLines = Number(flag("--min-lines") ?? 40);
+  const maxLines = Number(flag("--max-lines") ?? 300);
+  const exclude = new Set((flag("--exclude") ?? "").split(",").filter(Boolean));
+  const picked: unknown[] = [];
+  const rejected: Record<string, number> = {};
+  const reject = (why: string) => rejected[why] = (rejected[why] ?? 0) + 1;
+  for (const c of list) {
+    if (exclude.has(c.id) || !/^(fix|feat)/i.test(c.subject ?? "")) continue;
+    const pr = /\(#(\d+)\)\s*$/.exec(c.subject ?? "")?.[1];
+    if (!pr) {
+      reject("no PR number");
+      continue;
+    }
+    const full = git(["rev-parse", c.id]).trim();
+    const files = git(["diff", "--name-only", `${full}^`, full]).split("\n").filter(Boolean);
+    const tests = files.filter((f) => f.endsWith("_test.ts"));
+    let lines = 0;
+    for (const row of git(["diff", "--numstat", `${full}^`, full]).split("\n")) {
+      const [a, d] = row.split("\t");
+      lines += (Number(a) || 0) + (Number(d) || 0);
+    }
+    if (tests.length === 0) {
+      reject("no _test.ts in fix");
+      continue;
+    }
+    if (lines < minLines || lines > maxLines || files.length > 8) {
+      reject("size out of range");
+      continue;
+    }
+    let wording = 0;
+    let missingImport = false;
+    let missingSymbol = false;
+    for (const t of tests) {
+      const src = git(["show", `${full}:${t}`]);
+      const risks = hiddenTestRisks(src);
+      wording += risks.wordingAssertions;
+      for (const imp of risks.importedSymbols) {
+        const parts = [...t.split("/").slice(0, -1)];
+        for (const seg of imp.path.split("/")) {
+          if (seg === "..") parts.pop();
+          else if (seg !== ".") parts.push(seg);
+        }
+        const baseSrc = git(["show", `${c.baseSha}:${parts.join("/")}`]);
+        if (baseSrc && imp.names.some((n) => !exportsSymbol(baseSrc, n))) missingSymbol = true;
+      }
+      const dir = t.split("/").slice(0, -1);
+      for (const imp of risks.relativeImports) {
+        const parts = [...dir];
+        for (const seg of imp.split("/")) {
+          if (seg === "..") parts.pop();
+          else if (seg !== ".") parts.push(seg);
+        }
+        if (!gitOk(["cat-file", "-e", `${c.baseSha}:${parts.join("/")}`])) {
+          missingImport = true;
+        }
+      }
+    }
+    if (missingSymbol) {
+      reject("test imports a symbol absent at base");
+      continue;
+    }
+    if (missingImport) {
+      reject("test imports a module absent at base");
+      continue;
+    }
+    if (wording > 0) {
+      reject("asserts message wording");
+      continue;
+    }
+    const refs = new Deno.Command("gh", {
+      args: [
+        "pr",
+        "view",
+        pr,
+        "--json",
+        "closingIssuesReferences",
+        "-q",
+        ".closingIssuesReferences[].number",
+      ],
+      stdout: "piped",
+      stderr: "null",
+    }).outputSync();
+    const closing = new TextDecoder().decode(refs.stdout).split("\n").filter(Boolean).map(Number);
+    if (closing.length === 0) {
+      reject("PR closes no issue");
+      continue;
+    }
+    picked.push({
+      id: c.id,
+      subject: c.subject,
+      pr: Number(pr),
+      closing,
+      lines,
+      files: files.length,
+      tests: tests.length,
+    });
+  }
+  console.log(JSON.stringify({ picked: picked.length, rejected, cases: picked }));
 } else if (cmd === "observe") {
   const base = flag("--base");
   if (!base) {

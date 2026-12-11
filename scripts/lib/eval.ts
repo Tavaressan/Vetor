@@ -391,3 +391,38 @@ export function classifyHiddenTestFailure(output: string): "unfair" | "failed" {
     ? "unfair"
     : "failed";
 }
+
+export interface HiddenTestRisks {
+  /** Relative imports of the hidden test (resolved by the caller against the base commit). */
+  relativeImports: string[];
+  /** Named imports from each relative module, to check the symbols exist at the base commit. */
+  importedSymbols: { path: string; names: string[] }[];
+  /** The test asserts message wording (stderr/stdout/message text), which the issue rarely fixes. */
+  wordingAssertions: number;
+}
+
+/** Static risks of a hidden test file that make a case unfair before any agent runs. */
+export function hiddenTestRisks(testSource: string): HiddenTestRisks {
+  const imports = [...testSource.matchAll(/from\s+["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
+  const wording = (testSource.match(
+    /assertStringIncludes\(|assertMatch\(|(stderr|stdout|message|output)[A-Za-z]*\.includes\(/g,
+  ) ?? []).length;
+  const importedSymbols = [
+    ...testSource.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["'](\.{1,2}\/[^"']+)["']/g),
+  ].map((m) => ({
+    path: m[2],
+    names: m[1].split(",").map((n) => n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(
+      Boolean,
+    ),
+  }));
+  return { relativeImports: [...new Set(imports)], importedSymbols, wordingAssertions: wording };
+}
+
+/** True when `source` exports `name` (declaration or export list). Heuristic, for case selection only. */
+export function exportsSymbol(source: string, name: string): boolean {
+  const decl = new RegExp(
+    `export\\s+(?:default\\s+)?(?:async\\s+)?(?:function\\*?|const|let|class|interface|type|enum)\\s+${name}\\b`,
+  );
+  const list = new RegExp(`export\\s*(?:type\\s*)?\\{[^}]*\\b${name}\\b[^}]*\\}`);
+  return decl.test(source) || list.test(source);
+}
