@@ -97,6 +97,11 @@ vazia, ex.: o alias ou id do tier mais alto disponível no harness), use esse va
 (o override já é o tier máximo escolhido pelo usuário). Sem a chave, vale a regra abaixo. Não
 invente um id de modelo: só repasse o valor configurado.
 
+**Esforço (opcional, #695):** `deno run -A "$SKILL_DIR/../../scripts/worker-policy.ts" effort` devolve
+`{"effort": "<low|medium|high|xhigh|max>"|null}` a partir de `workerEffort`. Com valor, repasse-o como o
+parâmetro de esforço do `Agent()` **só se o harness tiver esse parâmetro**; com `null`, ou em harness
+sem o parâmetro, não passe nada.
+
 **Escolha do `model`** (referência testada: `scripts/lib/worker-policy.ts`; para calcular, `deno run -A
 scripts/worker-policy.ts model '{"group":[{"type":"feat","modules":1,"visual":false}]}'`). Em ordem:
 

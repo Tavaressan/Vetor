@@ -2,6 +2,7 @@
 //
 //   deno run -A scripts/worker-policy.ts model '<json>'   # {"group":[{"type","modules","visual"}],
 //                                                          #  "previous"?:"sonnet"}
+//   deno run -A scripts/worker-policy.ts effort            # optional workerEffort passthrough
 //   deno run -A scripts/worker-policy.ts cap --width <n> [--headless]
 //
 // Reads `workerModel`, `opusDispatch` and `maxConcurrentWorkers` from
@@ -13,6 +14,7 @@ import {
   escalateModel,
   type IssueSignals,
   recommendWorkerCap,
+  resolveWorkerEffort,
 } from "./lib/worker-policy.ts";
 
 async function readConfig(): Promise<Record<string, unknown>> {
@@ -56,7 +58,9 @@ if (cmd === "model") {
     configured: config.maxConcurrentWorkers,
     headless: Deno.args.includes("--headless"),
   })));
+} else if (cmd === "effort") {
+  console.log(JSON.stringify(resolveWorkerEffort(config)));
 } else {
-  console.error("usage: worker-policy.ts model '<json>' | cap --width <n> [--headless]");
+  console.error("usage: worker-policy.ts effort | model '<json>' | cap --width <n> [--headless]");
   Deno.exit(2);
 }
