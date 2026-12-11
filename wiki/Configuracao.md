@@ -155,6 +155,7 @@ Sem a chave, ou com `false`, o `coordinator` não dispara o pre-warming, não re
 {
   "workerModel": "<model alias or id>",   // one model for every worker; wins over the rules below
   "opusDispatch": false,                    // turn Opus off (default: on)
+  "workerEffort": "high",                   // optional reasoning-effort passthrough (low|medium|high|xhigh|max)
   "maxConcurrentWorkers": 10                // upper bound only when you set it
 }
 ```
@@ -166,7 +167,9 @@ next tier (`haiku` → `sonnet` → `opus`), then the issue is ejected. `opusDis
 Opus step and the last escalation. `workerModel` is passed through without validation and never
 escalates. The reference implementation is `scripts/lib/worker-policy.ts`
 (`deno run -A scripts/worker-policy.ts model '<json>'`). Opus costs more per token: the criteria are
-meant for work where precision matters more than price.
+meant for work where precision matters more than price. `workerEffort` is a passthrough like
+`workerModel`: it is only sent to harnesses that have an effort setting, and an unknown value sends
+nothing (`deno run -A scripts/worker-policy.ts effort`).
 
 **Concurrency.** There is no implicit limit of 5 any more, and `/vetor:install` no longer writes one.
 The recommendation `N_rec` is the width of the widest wave, capped by `maxConcurrentWorkers` only when

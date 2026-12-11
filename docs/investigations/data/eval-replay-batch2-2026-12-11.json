@@ -1,0 +1,247 @@
+{
+  "date": "2026-12-11",
+  "agent": "claude -p, acceptEdits, bare issue prompt (no Vetor skills)",
+  "note": "second batch of 12 harder fix cases; unfair = hidden tests import a module the issue does not name (9d818d2f907f needs scripts/lib/mcp.ts)",
+  "rows": [
+    {
+      "profile": "haiku-bare",
+      "case": "022e29550f13",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 107,
+      "costUsd": 0.027,
+      "turns": 20,
+      "wallSeconds": 51
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "022e29550f13",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 81,
+      "costUsd": 0.337,
+      "turns": 15,
+      "wallSeconds": 49
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "0f1446d17f5b",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 127,
+      "costUsd": 0.022,
+      "turns": 14,
+      "wallSeconds": 60
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "0f1446d17f5b",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 57,
+      "costUsd": 0.266,
+      "turns": 16,
+      "wallSeconds": 45
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "12bd0acc5b4e",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 123,
+      "costUsd": 0.035,
+      "turns": 31,
+      "wallSeconds": 87
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "12bd0acc5b4e",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 168,
+      "costUsd": 0.385,
+      "turns": 27,
+      "wallSeconds": 87
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "514cba1606fa",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 146,
+      "costUsd": 0.019,
+      "turns": 13,
+      "wallSeconds": 45
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "514cba1606fa",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 81,
+      "costUsd": 0.245,
+      "turns": 13,
+      "wallSeconds": 37
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "6f359f8c34a8",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 168,
+      "costUsd": 0.02,
+      "turns": 17,
+      "wallSeconds": 46
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "6f359f8c34a8",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 70,
+      "costUsd": 0.217,
+      "turns": 12,
+      "wallSeconds": 28
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "738931ba3b00",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 99,
+      "costUsd": 0.034,
+      "turns": 29,
+      "wallSeconds": 103
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "738931ba3b00",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 46,
+      "costUsd": 0.333,
+      "turns": 26,
+      "wallSeconds": 57
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "7579acec70c7",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 168,
+      "costUsd": 0.029,
+      "turns": 22,
+      "wallSeconds": 75
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "7579acec70c7",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 62,
+      "costUsd": 0.331,
+      "turns": 16,
+      "wallSeconds": 66
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "7ea4635fb29d",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 71,
+      "costUsd": 0.017,
+      "turns": 17,
+      "wallSeconds": 51
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "7ea4635fb29d",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 36,
+      "costUsd": 0.182,
+      "turns": 9,
+      "wallSeconds": 23
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "853deb89b1ac",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 44,
+      "costUsd": 0.013,
+      "turns": 12,
+      "wallSeconds": 25
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "853deb89b1ac",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 20,
+      "costUsd": 0.167,
+      "turns": 8,
+      "wallSeconds": 17
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "8b5de100ce6b",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 67,
+      "costUsd": 0.017,
+      "turns": 17,
+      "wallSeconds": 31
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "8b5de100ce6b",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 53,
+      "costUsd": 0.21,
+      "turns": 11,
+      "wallSeconds": 28
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "9d818d2f907f",
+      "hiddenTestsPassed": null,
+      "unfair": true,
+      "changedLines": 143,
+      "costUsd": 0.019,
+      "turns": 17,
+      "wallSeconds": 55
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "9d818d2f907f",
+      "hiddenTestsPassed": null,
+      "unfair": true,
+      "changedLines": 58,
+      "costUsd": 0.222,
+      "turns": 13,
+      "wallSeconds": 34
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "b1a690f94c05",
+      "hiddenTestsPassed": false,
+      "unfair": false,
+      "changedLines": 101,
+      "costUsd": 0.018,
+      "turns": 16,
+      "wallSeconds": 42
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "b1a690f94c05",
+      "hiddenTestsPassed": true,
+      "unfair": false,
+      "changedLines": 60,
+      "costUsd": 0.186,
+      "turns": 11,
+      "wallSeconds": 20
+    }
+  ]
+}

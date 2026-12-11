@@ -121,3 +121,21 @@ export function recommendWorkerCap(input: CapInput): CapRecommendation {
   }
   return { n: width, reason: `wave width ${width}, no configured limit`, warn: width > WARN_ABOVE };
 }
+
+const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
+
+export interface EffortChoice {
+  effort: string | null;
+  reason: string;
+}
+
+/**
+ * Optional reasoning-effort passthrough (`workerEffort` in config.json), the counterpart of
+ * `workerModel`. Absent or unknown values mean "do not pass anything": the harness default applies.
+ * It is a passthrough only; a harness without an effort setting ignores it.
+ */
+export function resolveWorkerEffort(config: { workerEffort?: unknown } = {}): EffortChoice {
+  const v = typeof config.workerEffort === "string" ? config.workerEffort.trim().toLowerCase() : "";
+  if (EFFORTS.has(v)) return { effort: v, reason: "workerEffort configured" };
+  return { effort: null, reason: v ? `unknown workerEffort "${v}"` : "no workerEffort configured" };
+}
