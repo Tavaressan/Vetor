@@ -78,9 +78,14 @@ function readJson(file) {
   }
 }
 
-/** Plugins instalados/habilitados (somente leitura): `enabledPlugins` do usuário + installed_plugins.json. */
-function installedPlugins({ home }) {
+/**
+ * Plugins instalados/habilitados (somente leitura): `enabledPlugins` do usuário e, com `cwd`,
+ * de `.claude/settings.json` e `.claude/settings.local.json` do projeto + installed_plugins.json.
+ */
+function installedPlugins({ home, cwd }) {
+  const projectFiles = cwd ? ['settings.json', 'settings.local.json'] : [];
   const names = new Set([
+    ...projectFiles.flatMap((f) => Object.keys(readJson(path.join(cwd, '.claude', f)).enabledPlugins ?? {})),
     ...Object.keys(readJson(path.join(home, '.claude', 'settings.json')).enabledPlugins ?? {}),
     ...Object.keys(readJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json')).plugins ?? {}),
   ]);

@@ -158,7 +158,7 @@ async function session(cwd = process.cwd(), options = {}) {
     ? { ...profile, plugins: [...new Set([...profile.plugins, ...keep])] }
     : profile;
 
-  const settingsObj = profileSettings(effective, { installed: installedPlugins({ home }) });
+  const settingsObj = profileSettings(effective, { installed: installedPlugins({ home, cwd }) });
   const profileServers = profileMcpServers(effective, { cwd, home });
   const mcpObj = {
     mcpServers: mergeServers(

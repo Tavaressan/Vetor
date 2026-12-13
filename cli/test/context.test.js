@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { parseContextResult, parseTokens, staticEstimate } = require('../lib/context/parse.js');
-const { loadProfile, listProfiles, BUILTIN_PROFILES, profileSettings, validateProfile } = require('../lib/context/profiles.js');
+const { loadProfile, listProfiles, BUILTIN_PROFILES, profileSettings, validateProfile, installedPlugins } = require('../lib/context/profiles.js');
 const { runProbe } = require('../lib/context/probe.js');
 const { context } = require('../lib/commands/context.js');
 
@@ -226,4 +226,59 @@ test('falha ao gravar o cache nao derruba o comando', async () => {
   const out = [];
   const data = await context(cwd, { json: true, spawn, home: tmp(), env: {}, log: (s) => out.push(s) });
   assert.match(data.warnings.join(' '), /cache/i);
+});
+
+const realFixture = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'fixtures', 'context-result-real.json'), 'utf8'),
+);
+
+test('parseTokens aceita o prefixo "~" da saida real', () => {
+  assert.equal(parseTokens('~80'), 80);
+});
+
+test('parseContextResult le uma saida real gravada do /context (anonimizada, claude 2.1.341)', () => {
+  const r = parseContextResult(realFixture);
+  assert.equal(r.ok, true);
+  assert.equal(r.total, 16800);
+  const cat = Object.fromEntries(r.categories.map((c) => [c.name, c.tokens]));
+  assert.equal(cat['MCP tools (deferred)'], 147100);
+  assert.equal(cat['MCP server instructions'], 3300);
+  assert.ok(r.mcpByServer.claude_ai_ServiceA > 0);
+  assert.ok(r.mcpByServer['plugin_chrome-devtools-mcp_chrome-devtools'] > 0);
+  assert.equal(r.skillsByOrigin['Plugin (chrome-devtools-mcp)'], 670);
+});
+
+test('installedPlugins inclui enabledPlugins de settings.json e settings.local.json do projeto', () => {
+  const cwd = tmp();
+  const home = tmp();
+  fs.mkdirSync(path.join(cwd, '.claude'));
+  fs.writeFileSync(path.join(cwd, '.claude/settings.json'), JSON.stringify({ enabledPlugins: { 'a@x': true } }));
+  fs.writeFileSync(path.join(cwd, '.claude/settings.local.json'), JSON.stringify({ enabledPlugins: { 'b@x': true } }));
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude/settings.json'), JSON.stringify({ enabledPlugins: { 'u@x': true } }));
+  assert.deepEqual(installedPlugins({ home, cwd }).sort(), ['a@x', 'b@x', 'u@x']);
+  assert.deepEqual(installedPlugins({ home }), ['u@x']);
+});
+
+test('cache de context e reaproveitado e invalidado quando configHash ou versao do claude mudam', async () => {
+  const cwd = tmp();
+  const home = tmp();
+  const calls = { n: 0 };
+  const spawnFor = (version) => (cmd, args) => {
+    if (args.includes('--version')) return { status: 0, stdout: `${version} (Claude Code)\n`, stderr: '' };
+    calls.n++;
+    return { status: 0, stdout: JSON.stringify(fixture), stderr: '' };
+  };
+  const run = (version) => context(cwd, { json: true, spawn: spawnFor(version), home, env: {}, log: () => {} });
+  await run('2.1.0');
+  const first = calls.n;
+  assert.ok(first > 0);
+  await run('2.1.0');
+  assert.equal(calls.n, first, 'mesmo hash e versao: nao mede de novo');
+  await run('2.2.0');
+  assert.equal(calls.n, first * 2, 'versao mudou: mede de novo');
+  const after = calls.n;
+  fs.writeFileSync(path.join(cwd, '.claude/settings.json'), '{"enabledPlugins":{"z@x":true}}');
+  await run('2.2.0');
+  assert.equal(calls.n, after + first, 'configHash mudou: mede de novo');
 });
