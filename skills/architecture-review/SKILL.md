@@ -77,7 +77,7 @@ usuário.
 
 **Explorar organicamente:** despache um sub-agente exploratório (`Agent()` com o subagent_type
 padrão de exploração do ecossistema — ex. `general-purpose` no Claude Code) com um prompt read-only,
-sem heurística rígida de busca textual, procurando por qualquer um destes quatro sinais no hot
+sem heurística rígida de busca textual, procurando por qualquer um destes cinco sinais no hot
 spot/foco resolvido:
 - Um conceito que exige pular entre muitos módulos pequenos para ser entendido.
 - Um módulo cuja interface é quase tão complexa quanto a implementação (raso — ver vocabulário
@@ -85,6 +85,10 @@ spot/foco resolvido:
 - Uma função pura extraída só para testabilidade enquanto o bug/comportamento real mora em como ela
   é chamada (falta de locality).
 - Módulos acoplados vazando um pelo outro através do seam (o seam existe no papel, não na prática).
+- Sediment (use "sediment" no relatório): o mesmo conceito mantido em versões paralelas ou atrás de
+  um modo legacy — arquivos ou módulos irmãos que diferem só por sufixo de versão (`_v2`, `_v11`,
+  `-old`, `-legacy`, `-new`) e ramos de código mantidos para um modo antigo (legacy, compat, flag de
+  versão). Ver vocabulário §Sediment.
 
 **Aplicar o deletion test:** para cada suspeita levantada pelo sub-agente, aplique o Princípio 1 do
 vocabulário (`codebase-design-vocabulary.md`) — julgamento qualitativo sobre legibilidade e coesão,
@@ -111,6 +115,8 @@ da Fase 1:
 - **Benefits** — em termos de leverage/locality (ex.: "reduz a distância entre bug e causa de 3
   módulos para 1").
 - **Diagrama antes/depois** — Mermaid, mesmo card.
+- **Sediment confirmado** — liste as versões encontradas e qual está em uso, quando o código torna
+  isso determinável (chamadores, flag padrão, export); senão, diga que não é determinável.
 - **Badge de força** — `Strong` / `Worth exploring` / `Speculative`, refletindo quão bem o candidato
   sobreviveu ao deletion test e (se aplicável) a um segundo adapter real (Princípio 3 do
   vocabulário).

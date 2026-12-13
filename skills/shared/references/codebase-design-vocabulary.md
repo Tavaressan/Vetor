@@ -35,6 +35,11 @@ Use estes termos consistentemente — nunca "componente"/"service"/"boundary" co
   está fisicamente próximo (mesmo módulo/arquivo) de onde o comportamento é observado. Baixa
   localidade é o sintoma clássico de uma função pura extraída só para testabilidade, enquanto o bug
   real mora em como ela é chamada.
+- **Sediment** — o mesmo conceito mantido em versões paralelas (sufixos `_v2`, `_v11`, `-old`,
+  `-legacy`, `-new`) ou atrás de um modo legacy/compat/flag de versão, em vez de refatorado. Passa
+  pelo deletion test como qualquer suspeita: se uma versão pode ser deletada sem perda, é sediment.
+  Versionamento legítimo sobrevive ao teste — ex.: `v1`/`v2` de uma API pública servindo clientes
+  diferentes, onde apagar uma versão quebra consumidores reais.
 
 ## Princípios
 
