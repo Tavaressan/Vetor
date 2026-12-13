@@ -217,6 +217,9 @@ _vc_prepare() {
       printf '%s\n' "$subjects" | sed '/^$/d' \
         | sed -E 's/\b((close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]:]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[0-9]+)/`\1`/Ig; s/(^|[^`A-Za-z0-9_])(@[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)?)/\1`\2`/g; s/^/- /'
       echo; echo "## Módulos testados"; echo "- $tests_summary"
+      local worker_decisions
+      worker_decisions=$("$SELF" decisions "$status_file") || worker_decisions=""
+      [ -n "$worker_decisions" ] && { echo; echo "## Worker decisions"; printf '%s\n' "$worker_decisions"; }
       echo; echo "## Issue relacionada"
       for n in "${issues[@]}"; do echo "Closes #$n"; done
       echo; echo "🤖 Desenvolvido com [Claude Code](https://claude.ai/code)"
@@ -430,6 +433,27 @@ case "$cmd" in
       echo "$hits" >&2
       exit 1
     fi
+    ;;
+
+  decisions)
+    # Bloco opcional `Decisions:` do status file GREEN (issue #712, RF-03). Imprime as linhas
+    # `- <decisão> — <motivo>` do bloco (até 5). Nunca falha: ausente, vazio ou genérico não imprime
+    # nada; malformado (linha sem " — ", mais de 5 linhas) é ignorado com AVISO no stderr.
+    # uso: decisions <status-file>
+    f="${2:-}"
+    [ -f "$f" ] || exit 0
+    block=$(awk '/^Decisions:[[:space:]]*$/ {on=1; next} on && /^- / {print; next} on {exit}' "$f")
+    [ -n "$block" ] || exit 0
+    n=$(printf '%s\n' "$block" | wc -l)
+    if [ "$n" -gt 5 ] || printf '%s\n' "$block" | grep -qvE '^- .+ — .+$'; then
+      echo "AVISO: bloco Decisions: malformado em $f (máx. 5 linhas '- <decisão> — <motivo>'); ignorado" >&2
+      exit 0
+    fi
+    # Genérico: toda linha só diz que seguiu a issue / nada a declarar.
+    if ! printf '%s\n' "$block" | grep -viE '(followed|follow|seguiu|segui)[^—]*(issue|spec|pedido|asked)|^- (none|nenhum[a]?|n/a|nada)\b' | grep -q .; then
+      exit 0
+    fi
+    printf '%s\n' "$block"
     ;;
 
   placeholder-scan)

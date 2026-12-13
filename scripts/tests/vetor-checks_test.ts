@@ -1188,3 +1188,69 @@ Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707",
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+// --- decisions: bloco `Decisions:` do status file GREEN (issue #712, RF-03) ---
+
+async function runDecisions(
+  status: string | null,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const dir = await Deno.makeTempDir();
+  try {
+    const file = `${dir}/status.md`;
+    if (status !== null) await Deno.writeTextFile(file, status);
+    const out = await new Deno.Command("bash", {
+      args: [SCRIPT, "decisions", file],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    return { code: out.code, stdout: dec.decode(out.stdout), stderr: dec.decode(out.stderr) };
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("decisions: bloco presente é copiado e termina no fim do bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\nTested: abc1234 deno task test pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\n");
+  assertEquals(r.stderr, "");
+});
+
+Deno.test("decisions: bloco ou arquivo ausente não falha nem imprime", async () => {
+  for (const s of ["Status: GREEN\nTested: abc1234 x pass\n", null]) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco vazio ou genérico não é copiado", async () => {
+  for (
+    const s of [
+      "Status: GREEN\nDecisions:\nTested: a pass\n",
+      "Status: GREEN\nDecisions:\n- Followed the issue — as asked\n",
+      "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n",
+    ]
+  ) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco malformado é ignorado com aviso", async () => {
+  for (
+    const body of [
+      "- sem separador de motivo\n",
+      "- a — b\n- c — d\n- e — f\n- g — h\n- i — j\n- k — l\n",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${body}`);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+    assertStringIncludes(r.stderr, "AVISO");
+  }
+});
