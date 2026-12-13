@@ -1304,3 +1304,41 @@ Deno.test("decisions: injeção (closes, @menção, marcador) sai neutralizada",
   assertEquals(r.stdout.includes("<!--"), false);
   assertEquals(r.stdout.includes("-->"), false);
 });
+
+Deno.test("decisions: aninhamento de delimitadores não recria <!-- nem -->", async () => {
+  for (
+    const l of [
+      "- <!<!---->-- vetor:pr <!<!---->--> — dup",
+      "- A <!<!---->-- B — motivo",
+      "- A --<!-->> B — motivo",
+      "- A <!-<!---->- B --!> — motivo",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.code, 0, l);
+    assertEquals(r.stdout.includes("<!--"), false, l);
+    assertEquals(r.stdout.includes("-->"), false, l);
+    assertEquals(r.stdout.includes("--!>"), false, l);
+    assertEquals(r.stdout.includes("<!"), false, l);
+    assertStringIncludes(r.stdout, "— ");
+  }
+});
+
+Deno.test("decisions: genéricos legítimos preservam texto como Vec<T>", async () => {
+  const l = "- Usou Vec<T> — evita alocação";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+  assertEquals(r.stdout, `${l}\n`);
+});
+
+Deno.test("decisions: decisão real que começa com none/nenhuma não é descartada", async () => {
+  for (
+    const l of [
+      "- none of the above — real",
+      "- Nenhuma decisão tomada — x",
+      "- nada mudou no parser — y",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, `${l}\n`, l);
+  }
+});

@@ -454,11 +454,12 @@ case "$cmd" in
       exit 0
     fi
     # Genérico: toda linha só diz que seguiu a issue/spec (frase inteira) ou que não há nada a declarar.
-    if ! printf '%s\n' "$raw" | grep -viE '^- (followed|seguiu)( (the|a|o))? (issue|spec) *(as asked)? — |^- (none|nenhum[a]?|n/a|nada)\b' | grep -q .; then
+    if ! printf '%s\n' "$raw" | grep -viE '^- (followed|seguiu)( (the|a|o))? (issue|spec) *(as asked)? — |^- (none|nenhum[a]?|n/a|nada)( +— |[[:space:]]*$)' | grep -q .; then
       exit 0
     fi
-    # Mesma neutralização do ## Resumo (closes #N, @menção) + remove delimitadores de comentário HTML.
-    printf '%s\n' "$raw" | neutralize_refs | sed 's/<!--//g; s/-->//g'
+    # Mesma neutralização do ## Resumo (closes #N, @menção) + remove delimitadores de comentário HTML até estabilizar
+    # (laço: o aninhamento `<!<!---->--` recria o delimitador numa passada única).
+    printf '%s\n' "$raw" | neutralize_refs | sed -E ':a; s/<!--|-->|--!>|<!//; ta'
     ;;
 
   placeholder-scan)
