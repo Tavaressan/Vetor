@@ -89,3 +89,28 @@ Deno.test("parseStatusFile lê branch, status, PR e data", () => {
     updatedAt: "2026-12-10T00:00:00Z",
   });
 });
+
+Deno.test("PR aberto que não é do Vetor com status GREEN no mesmo branch não entra na fila", () => {
+  const st: StatusItem[] = [{ branch: OTHER.headRefName, status: "GREEN", updatedAt: day(1) }];
+  const q = computeReviewQueue({ prs: [OTHER], statuses: st, now: NOW });
+  assertEquals(q.count, 0);
+});
+
+Deno.test("review-queue.ts: --prs-file inválido sai com 2 e mensagem de uso, sem exceção", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const file = `${dir}/prs.json`;
+    await Deno.writeTextFile(file, "{não é json");
+    const out = await new Deno.Command(Deno.execPath(), {
+      args: ["run", "-A", "scripts/review-queue.ts", `--prs-file=${file}`, `--status-dir=${dir}`],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(out.code, 2);
+    const err = new TextDecoder().decode(out.stderr);
+    assertStringIncludes(err, "--prs-file");
+    assertEquals(/^\s+at /m.test(err), false, "sem stack trace");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

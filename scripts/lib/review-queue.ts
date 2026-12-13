@@ -69,14 +69,13 @@ export function computeReviewQueue(
   for (const pr of open) {
     if (isVetorPr(pr)) items.push({ label: `#${pr.number}`, ageDays: ageDays(pr.createdAt, now) });
   }
-  const openNumbers = new Set(open.map((p) => p.number));
   const openBranches = new Set(open.map((p) => p.headRefName));
   for (const s of statuses) {
     if (s.status !== "GREEN" && s.status !== "PR_STAGED") continue;
     if (prs !== null) {
-      // Com PR aberto, o item já foi contado (ou não é do Vetor); PR citado e não aberto = mergeado/fechado.
-      if (openBranches.has(s.branch) || (s.pr !== undefined && openNumbers.has(s.pr))) continue;
-      if (s.pr !== undefined) continue;
+      // Branch com PR aberto: já contado (ou não é do Vetor). PR citado no status = já tem PR
+      // (aberto, contado acima, ou mergeado/fechado): nunca entra pelo status file.
+      if (openBranches.has(s.branch) || s.pr !== undefined) continue;
     }
     items.push({ label: s.branch, ageDays: ageDays(s.updatedAt, now) });
   }
