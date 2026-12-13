@@ -12,6 +12,7 @@ Deno.test("SKILL.md lista o sinal sediment na Fase 1 e o submete ao deletion tes
   assertStringIncludes(skill, "sediment");
   assertStringIncludes(skill, "_v2");
   assertStringIncludes(skill, "legacy");
+  assertStringIncludes(skill, "- Sediment (use");
 });
 
 Deno.test("SKILL.md exige versões encontradas e a em uso no card", () => {
@@ -21,6 +22,5 @@ Deno.test("SKILL.md exige versões encontradas e a em uso no card", () => {
 
 Deno.test("vocabulário define Sediment e documenta versionamento legítimo", () => {
   assertStringIncludes(vocab, "**Sediment");
-  assertStringIncludes(vocab, "v1");
-  assertStringIncludes(vocab, "API pública");
+  assertStringIncludes(vocab, "`v1`/`v2` de uma API pública");
 });
