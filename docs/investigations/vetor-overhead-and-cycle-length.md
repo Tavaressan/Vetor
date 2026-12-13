@@ -86,3 +86,20 @@ full-suite-at-milestones instead of scoped tests.
   8. The 8 is the threshold that was already used for the interactive warning, not a measured optimum.
 - Not done: the OpenCode port still lists its own `modelFallback` tiers and has no Opus entry; no
   measurement of rate limits or cost at higher concurrency.
+
+## Update: prompt audit and effort passthrough (#695)
+
+- `scripts/prompt-audit.ts` counts emphasis markers (uppercase EN/PT words such as IMPORTANTE,
+  NUNCA, MUST, NEVER), numbered steps and visible-budget phrases in `skills/` and `agents/`, outside
+  code blocks. A measurement, not a verdict: boundary rules are meant to stay.
+- Raw numbers (2026-12-11, 69 files): **emphasis 7, numbered steps 278, visible budget 2.** An
+  earlier estimate of about 17 emphasis markers in the comment on this issue came from a loose grep
+  and was wrong; the strict count is 7 (`skills/fix` 3, `agents/ship-worker` 2, `skills/design` 1,
+  `design-vocabulary` 1). Emphasis is therefore not the main lever; the numbered, prescriptive
+  steps (`issue-coordinator-dispatch.md` 30, `spec` 14, `fix` 10, `issue-worker` 10) are the larger
+  surface to test against goal-and-criterion wording.
+- `workerEffort` (optional, passthrough like `workerModel`) is available through
+  `scripts/worker-policy.ts effort`; it is only sent to harnesses with an effort setting.
+- Still open: Part A (needs real workers), a real worker baseline, `agent_transcript_path` on a live
+  payload, validation of the Opus criteria, a proper hook-latency measurement, and the
+  visible-budget test (showing the real turn budget to the worker).

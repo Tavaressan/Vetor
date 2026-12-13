@@ -1,0 +1,102 @@
+{
+  "date": "2026-12-11",
+  "note": "fresh cases selected with eval.ts select (fairness guards) and vetted by hand",
+  "rows": [
+    {
+      "profile": "haiku-bare",
+      "case": "21316ce49f1c",
+      "hiddenTestsPassed": true,
+      "changedLines": 91,
+      "costUsd": 0.0217,
+      "turns": 23
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "21316ce49f1c",
+      "hiddenTestsPassed": true,
+      "changedLines": 59,
+      "costUsd": 0.3385,
+      "turns": 25
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "2f7cc952ead4",
+      "hiddenTestsPassed": true,
+      "changedLines": 88,
+      "costUsd": 0.0153,
+      "turns": 12
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "2f7cc952ead4",
+      "hiddenTestsPassed": true,
+      "changedLines": 72,
+      "costUsd": 0.2278,
+      "turns": 13
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "48aa528ecb05",
+      "hiddenTestsPassed": false,
+      "changedLines": 162,
+      "costUsd": 0.031,
+      "turns": 23
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "48aa528ecb05",
+      "hiddenTestsPassed": false,
+      "changedLines": 110,
+      "costUsd": 0.2798,
+      "turns": 17
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "5c5b1f96170f",
+      "hiddenTestsPassed": null,
+      "changedLines": 172,
+      "costUsd": 0.0215,
+      "turns": 15
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "5c5b1f96170f",
+      "hiddenTestsPassed": null,
+      "changedLines": 90,
+      "costUsd": 0.316,
+      "turns": 18
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "68f94f7c4a7b",
+      "hiddenTestsPassed": true,
+      "changedLines": 17,
+      "costUsd": 0.0209,
+      "turns": 20
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "68f94f7c4a7b",
+      "hiddenTestsPassed": true,
+      "changedLines": 16,
+      "costUsd": 0.2198,
+      "turns": 16
+    },
+    {
+      "profile": "haiku-bare",
+      "case": "97432bc00341",
+      "hiddenTestsPassed": null,
+      "changedLines": 559,
+      "costUsd": 0.0488,
+      "turns": 37
+    },
+    {
+      "profile": "sonnet-bare",
+      "case": "97432bc00341",
+      "hiddenTestsPassed": null,
+      "changedLines": 272,
+      "costUsd": 0.3475,
+      "turns": 21
+    }
+  ]
+}

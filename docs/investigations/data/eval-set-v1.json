@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-11",
+  "note": "Curation of the replay cases after the label review. extraCriteria text is derived from the original fix's hidden tests to make an implicit expectation explicit; it is appended to the prompt by eval-replay.ts --criteria.",
+  "dropped": {
+    "cd7fe3e60bc6": "hidden check is a line-continuation edge added in review of the same PR; the issue does not state it",
+    "0f1446d17f5b": "same: the line-continuation edge came from review of PR #200",
+    "9d818d2f907f": "hidden test imports scripts/lib/mcp.ts, a module the issue never names",
+    "7ea4635fb29d": "PR closes #488 and #490 and 18 tests were added; with both issues fed, 6 hidden tests still fail for both profiles because they check behavior neither issue states. Dropped for scope, not proven unfair.",
+    "8b5de100ce6b": "the hidden test asserts the exact stderr wording (\"deve ser um inteiro positivo\"); the issue only asks for a \"clear message\". The agent diff was correct on behavior (exit codes). Wording is arbitrary, so the case measures luck."
+  },
+  "fixedRunner": {
+    "022e29550f13": "PR closes #322 and #324; the runner only fed #322. Not unfair, a runner defect (now feeds every closing issue).",
+    "7ea4635fb29d": "PR closes #488 and #490; the runner only fed #488. Same defect."
+  },
+  "7579acec70c7": {
+    "extraCriteria": [
+      "When the same agent_id calls the hook again from a different worktree than in its first call, the second call is blocked.",
+      "Repeated calls by the same agent_id from the same worktree stay allowed.",
+      "A payload without agent_id skips this check (no regression)."
+    ]
+  },
+  "853deb89b1ac": {
+    "extraCriteria": [
+      "console.log(JSON.stringify(...)) alone is not flagged by debug-scan.",
+      "console.log with a plain string literal is still flagged.",
+      "A line that contains both console.log(JSON.stringify(...)) and a real debug marker such as it.only is still flagged."
+    ]
+  },
+  "kept": [
+    "5daf6122d84c",
+    "308481d41dd2",
+    "6f359f8c34a8",
+    "b1a690f94c05",
+    "514cba1606fa",
+    "12bd0acc5b4e",
+    "738931ba3b00",
+    "022e29550f13",
+    "7579acec70c7",
+    "853deb89b1ac"
+  ]
+}

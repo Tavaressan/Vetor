@@ -1,0 +1,96 @@
+{
+  "date": "2026-12-11",
+  "agent": "claude -p, acceptEdits, bare issue prompt (no Vetor skills)",
+  "rows": [
+    {
+      "profile": "sonnet-run1",
+      "case": "cd7fe3e60bc6",
+      "hiddenTestsPassed": false,
+      "changedLines": 41,
+      "changedFiles": 3,
+      "costUsd": 0.3128,
+      "turns": 17,
+      "wallSeconds": 38
+    },
+    {
+      "profile": "sonnet-run1",
+      "case": "5daf6122d84c",
+      "hiddenTestsPassed": true,
+      "changedLines": 84,
+      "changedFiles": 2,
+      "costUsd": 0.2539,
+      "turns": 12,
+      "wallSeconds": 26
+    },
+    {
+      "profile": "sonnet-run1",
+      "case": "308481d41dd2",
+      "hiddenTestsPassed": true,
+      "changedLines": 69,
+      "changedFiles": 2,
+      "costUsd": 0.2062,
+      "turns": 11,
+      "wallSeconds": 26
+    },
+    {
+      "profile": "sonnet-run2",
+      "case": "cd7fe3e60bc6",
+      "hiddenTestsPassed": false,
+      "changedLines": 34,
+      "changedFiles": 3,
+      "costUsd": 0.335,
+      "turns": 25,
+      "wallSeconds": 55
+    },
+    {
+      "profile": "sonnet-run2",
+      "case": "5daf6122d84c",
+      "hiddenTestsPassed": true,
+      "changedLines": 83,
+      "changedFiles": 2,
+      "costUsd": 0.2231,
+      "turns": 13,
+      "wallSeconds": 35
+    },
+    {
+      "profile": "sonnet-run2",
+      "case": "308481d41dd2",
+      "hiddenTestsPassed": true,
+      "changedLines": 27,
+      "changedFiles": 2,
+      "costUsd": 0.1814,
+      "turns": 11,
+      "wallSeconds": 24
+    },
+    {
+      "profile": "haiku-cap-0.15",
+      "case": "cd7fe3e60bc6",
+      "hiddenTestsPassed": false,
+      "changedLines": 71,
+      "changedFiles": 2,
+      "costUsd": 0.0178,
+      "turns": 11,
+      "wallSeconds": 31
+    },
+    {
+      "profile": "haiku-cap-0.15",
+      "case": "5daf6122d84c",
+      "hiddenTestsPassed": true,
+      "changedLines": 127,
+      "changedFiles": 2,
+      "costUsd": 0.0219,
+      "turns": 18,
+      "wallSeconds": 50
+    },
+    {
+      "profile": "haiku-cap-0.15",
+      "case": "308481d41dd2",
+      "hiddenTestsPassed": true,
+      "changedLines": 43,
+      "changedFiles": 2,
+      "costUsd": 0.0115,
+      "turns": 8,
+      "wallSeconds": 19
+    }
+  ]
+}
