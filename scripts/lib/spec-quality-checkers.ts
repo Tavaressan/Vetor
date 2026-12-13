@@ -62,6 +62,38 @@ const COMPLETENESS_SECTIONS: Record<string, { impact: string; suggestedAction: s
   },
 };
 
+const CONTRACT_HEADING = "Interface Contract";
+const EMPTY_CELL_RE = /^(?:|-|—|–|\.\.\.)$/;
+
+/** #717: gaps das entradas da tabela `## Interface Contract` (symbol, signature, module,
+ * producer, consumers). Linhas totalmente em branco (placeholder do template) são ignoradas. */
+function contractEntryGaps(body: string): { gaps: Gap[]; entries: number } {
+  const gaps: Gap[] = [];
+  let entries = 0;
+  for (const line of body.split("\n")) {
+    if (!line.trim().startsWith("|")) continue;
+    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    if (cells.every((c) => /^:?-*:?$/.test(c))) continue; // separador ou linha em branco
+    if (/^symbol$/i.test(cells[0])) continue; // cabeçalho
+    entries++;
+    const [symbol = "", signature = "", , producer = ""] = cells;
+    const location = `Interface Contract: ${symbol || "(sem symbol)"}`;
+    const missing: string[] = [];
+    if (EMPTY_CELL_RE.test(signature)) missing.push("signature");
+    if (!/#\d+/.test(producer)) missing.push("producer");
+    for (const field of missing) {
+      gaps.push({
+        location,
+        problem: `Entrada do Interface Contract sem ${field}.`,
+        impact: "Sem " + field +
+          " o contrato não permite ao coordinator avaliar paralelismo por contrato.",
+        suggestedAction: `Preencha ${field} da entrada ${symbol || "(sem symbol)"}.`,
+      });
+    }
+  }
+  return { gaps, entries };
+}
+
 export function checkCompleteness(parsed: ParsedSpec): DimensionResult {
   const gaps: Gap[] = [];
   const strengths: string[] = [];
@@ -111,6 +143,19 @@ export function checkCompleteness(parsed: ParsedSpec): DimensionResult {
           suggestedAction: `Adicione ao menos um Acceptance Criteria verificável para ${r.id}.`,
         });
       }
+    }
+  }
+
+  // #717: seção opcional — só entra na conta quando existe e tem entradas.
+  const contract = parsed.sections.get(CONTRACT_HEADING);
+  if (contract !== undefined) {
+    const { gaps: contractGaps, entries } = contractEntryGaps(contract);
+    if (entries > 0) {
+      total++;
+      if (contractGaps.length === 0) {
+        satisfied++;
+        strengths.push("Interface Contract com signature e producer em todas as entradas.");
+      } else gaps.push(...contractGaps);
     }
   }
 
