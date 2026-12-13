@@ -126,3 +126,45 @@ Deno.test("overlap só por catch-all não gera nota de módulo", () => {
   const own = computeOwnership([g("a", 1, "sem arquivo"), g("b", 2, "nada")], MAP);
   assertEquals(detectOverlaps(own, MAP).every((o) => o.kind === "catch-all"), true);
 });
+
+const mk = (slug: string, wave: number, nums: number[], file = "scripts/x.ts"): GroupInput => ({
+  slug,
+  wave,
+  issues: nums.map((n) => ({ number: n, title: "t", body: `\`${file}\`` })),
+});
+
+Deno.test("adiamento que colide por arquivo na onda de destino é fundido", () => {
+  const r = planOwnership([mk("a", 1, [1, 2, 3]), mk("b", 1, [10, 11]), mk("c", 2, [20])], MAP);
+  assertEquals(r.resolution.actions.map((x) => x.kind), ["defer", "merge"]);
+  assertEquals(r.resolution.actions[1].action, "Merged with c (owns: scripts/x.ts)");
+  assertEquals(r.resolution.groups, [
+    { slug: "a", wave: 1, issues: [1, 2, 3] },
+    { slug: "b", wave: 2, issues: [10, 11, 20] },
+  ]);
+  assertEquals(r.resolution.nRec, 1);
+});
+
+Deno.test("adiamento em cadeia por duas ondas", () => {
+  const r = planOwnership([
+    mk("a", 1, [1, 2, 3]),
+    mk("b", 1, [10, 11]),
+    mk("c", 2, [20, 21, 22]),
+  ], MAP);
+  assertEquals(r.resolution.actions.map((x) => x.action), [
+    "Deferred to O_2 (owns: scripts/x.ts with a)",
+    "Deferred to O_3 (owns: scripts/x.ts with b)",
+  ]);
+  assertEquals(r.resolution.groups.map((x) => [x.slug, x.wave]), [["a", 1], ["b", 2], ["c", 3]]);
+  assertEquals(r.resolution.nRec, 1);
+});
+
+Deno.test("adiamento sem colisão na onda de destino preserva o comportamento", () => {
+  const r = planOwnership([
+    mk("a", 1, [1, 2, 3]),
+    mk("b", 1, [10, 11]),
+    mk("c", 2, [20], "cli/c.js"),
+  ], MAP);
+  assertEquals(r.resolution.actions.map((x) => x.kind), ["defer"]);
+  assertEquals(r.resolution.groups.map((x) => [x.slug, x.wave]), [["a", 1], ["b", 2], ["c", 2]]);
+  assertEquals(r.resolution.nRec, 2);
+});

@@ -5,8 +5,9 @@
 // - Overlap só por catch-all (módulo "root"/fallback) aparece em `overlaps` com kind "catch-all",
 //   mas não gera fusão nem nota e não conta para o exit 1 da CLI: o catch-all agrupa tudo o que
 //   não tem dono, então tratá-lo como conflito serializaria o plano inteiro sem sinal real.
-// - Grupo adiado para a onda seguinte não é re-comparado com os grupos da onda de destino: a nova
-//   onda é reavaliada pelo coordinator na rodada seguinte (mantém o cálculo puro e determinístico).
+// - Grupo adiado para a onda seguinte é re-comparado com os grupos da onda de destino (laço de
+//   ponto fixo em `planOwnership`): colisão por arquivo funde ou adia de novo; `nRec` vale para o
+//   resultado final. O laço tem teto de iterações e `overlaps` reflete só a primeira comparação.
 import {
   catchAllModule,
   extractTargetFiles,
@@ -160,7 +161,7 @@ export function detectOverlaps(
  * RF-03 como função pura. Overlap de arquivo funde (issue mais antigo fica Lead); fusão acima do
  * limite adia o grupo mais novo para a próxima onda; só módulo gera nota; só catch-all, nada.
  * Fusões encadeadas seguem o fecho transitivo (representante do grupo já fundido). Grupos adiados
- * não são re-comparados com a onda de destino: a nova onda é avaliada pelo coordinator.
+ * são re-comparados com a onda de destino por `planOwnership` (uma passada aqui é pura).
  */
 export function resolveOverlaps(
   groups: GroupOwnership[],
@@ -232,7 +233,35 @@ export function resolveOverlaps(
 /** Pipeline completo: ownership, overlaps e resolução. */
 export function planOwnership(groups: GroupInput[], moduleTestMap: string): PlanOwnership {
   const map = parseModuleTestMap(moduleTestMap);
-  const owned = computeOwnership(groups, map);
-  const overlaps = detectOverlaps(owned, map);
-  return { groups: owned, overlaps, resolution: resolveOverlaps(owned, overlaps) };
+  const initial = computeOwnership(groups, map);
+  const overlaps = detectOverlaps(initial, map);
+  let owned = initial;
+  let resolution = resolveOverlaps(owned, overlaps);
+  // Ponto fixo: após merges/adiamentos, re-compara os grupos resultantes (inclusive a onda de
+  // destino). Cada passada com merge reduz o nº de grupos e cada adiamento sobe uma onda; o teto
+  // de iterações é só salvaguarda. Só a última passada (sem merge/adiamento) contribui com notas.
+  const kept: ResolutionAction[] = [];
+  const limit = owned.length * owned.length + 1;
+  for (let i = 0; i < limit; i++) {
+    const structural = resolution.actions.filter((a) => a.kind !== "note");
+    if (structural.length === 0) break;
+    kept.push(...structural);
+    const next = resolution.groups.map((rg): GroupOwnership => {
+      const parts = initial.filter((o) => o.issues.some((n) => rg.issues.includes(n)));
+      return {
+        slug: rg.slug,
+        wave: rg.wave,
+        issues: rg.issues,
+        files: uniq(parts.flatMap((p) => p.files)),
+        modules: uniq(parts.flatMap((p) => p.modules)),
+      };
+    });
+    owned = next;
+    resolution = resolveOverlaps(owned, detectOverlaps(owned, map));
+  }
+  resolution = {
+    ...resolution,
+    actions: [...kept, ...resolution.actions],
+  };
+  return { groups: initial, overlaps, resolution };
 }

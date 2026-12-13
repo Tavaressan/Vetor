@@ -5,7 +5,7 @@ const path = require('node:path');
 
 /** "3.2k" -> 3200, "8" -> 8; null se não reconhecido. */
 function parseTokens(text) {
-  const m = /^\s*([\d.,]+)\s*([kKmM]?)\s*$/.exec(String(text));
+  const m = /^\s*~?\s*([\d.,]+)\s*([kKmM]?)\s*$/.exec(String(text));
   if (!m) return null;
   const raw = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.');
   const n = Number.parseFloat(raw);
