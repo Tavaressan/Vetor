@@ -244,7 +244,8 @@ function stripMarkdownCode(text: string): string {
 // Clarity. Um requisito com `hasOpenMarker` (⚠️ ABERTO em algum lugar do seu texto) já tornou suas
 // lacunas explícitas, então não é penalizado por este heurístico mesmo que também contenha um dos
 // termos abaixo em outro trecho.
-const HIDDEN_OMISSION_RE = /\bTODO\b|\bTBD\b|a definir\b/i;
+// #705: TODO/TBD são case-sensitive para não casar a palavra portuguesa "todo"/"toda".
+const HIDDEN_OMISSION_RE = /\bTODO\b|\bTBD\b|\b[Aa] definir\b/;
 
 export function checkClarity(parsed: ParsedSpec): DimensionResult {
   // #269 (blocker): sem nenhum requisito não há nada para confirmar que lacunas foram sinalizadas
