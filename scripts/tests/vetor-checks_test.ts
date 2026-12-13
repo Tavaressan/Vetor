@@ -1000,7 +1000,7 @@ async function runPlaceholderScan(
   repo: string,
   states: Record<string, string> | null,
   ...args: string[]
-): Promise<{ code: number; out: string }> {
+): Promise<{ code: number; out: string; ghCalls: number }> {
   const bin = await Deno.makeTempDir();
   try {
     let path = Deno.env.get("PATH") ?? "";
@@ -1008,7 +1008,7 @@ async function runPlaceholderScan(
       const cases = Object.entries(states).map(([n, s]) => `${n}) echo ${s};;`).join("\n");
       await Deno.writeTextFile(
         `${bin}/gh`,
-        `#!/usr/bin/env bash\nn="$3"\ncase "$n" in\n${cases}\n99) echo "network down" >&2; exit 1;;\n*) echo "GraphQL: Could not resolve to an issue" >&2; exit 1;;\nesac\n`,
+        `#!/usr/bin/env bash\necho "$*" >> "${bin}/gh.log"\nn="$3"\ncase "$n" in\n${cases}\n99) echo "network down" >&2; exit 1;;\n*) echo "GraphQL: Could not resolve to an issue" >&2; exit 1;;\nesac\n`,
       );
       await Deno.chmod(`${bin}/gh`, 0o755);
       path = `${bin}:${path}`;
@@ -1049,7 +1049,12 @@ async function runPlaceholderScan(
       stderr: "piped",
     }).output();
     const dec = new TextDecoder();
-    return { code: out.code, out: dec.decode(out.stderr) + dec.decode(out.stdout) };
+    const log = await Deno.readTextFile(`${bin}/gh.log`).catch(() => "");
+    return {
+      code: out.code,
+      out: dec.decode(out.stderr) + dec.decode(out.stdout),
+      ghCalls: log.split("\n").filter(Boolean).length,
+    };
   } finally {
     await Deno.remove(bin, { recursive: true });
   }
@@ -1137,6 +1142,48 @@ Deno.test("placeholder-scan com falha de rede pula estado com aviso — issue #7
     const r = await runPlaceholderScan(repo, { "13": "OPEN" });
     assertEquals(r.code, 0, r.out);
     assertStringIncludes(r.out, "AVISO");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan consulta o gh no máximo uma vez por issue distinta — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13) a\n// ${PH}(#13) b\n// ${PH}(#14) c\n// ${PH}(#13) d\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN", "14": "OPEN" });
+    assertEquals(r.code, 0, r.out);
+    assertEquals(r.ghCalls, 2, "2 issues distintas => 2 consultas");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita marcador real em docs/specs/outra.md e em opencode/ — issue #707", async () => {
+  const repo = await phRepo("");
+  try {
+    for (const f of ["docs/specs/outra.md", "opencode/x.md", ".opencode/y.md"]) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "-N", "."], repo);
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "docs/specs/outra.md:1");
+    assertStringIncludes(r.out, "opencode/x.md:1");
+    assertStringIncludes(r.out, ".opencode/y.md:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707", async () => {
+  const repo = await phRepo("export const b = 2;\n", "");
+  try {
+    await Deno.writeTextFile(`${repo}/a:b.ts`, `// ${PH}(#12)\n`);
+    await git(["add", "a:b.ts"], repo);
+    const r = await runPlaceholderScan(repo, { "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "a:b.ts:1");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }

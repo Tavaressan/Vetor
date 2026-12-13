@@ -441,10 +441,12 @@ case "$cmd" in
     base="${2:?uso: vetor-checks.sh placeholder-scan <base-branch> [--closes N,N]}"
     closes=""
     [ "${3:-}" = "--closes" ] && closes="${4:-}"
-    # Arquivos que documentam/testam o marcador não entram na busca (como o debug-scan com seus scripts).
-    ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts' ':!docs/specs/**'
-      ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md'
-      ':!.opencode/**' ':!opencode/**')
+    # Só entram na exclusão os arquivos que DOCUMENTAM ou testam o marcador (listados um a um, sem
+    # curingas): um marcador real em outro caminho (docs/specs/outra.md, .opencode/, opencode/) vale.
+    ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts'
+      ':!docs/specs/skeleton-first-tracked-placeholders.md'
+      ':!docs/specs/module-interface-contract.md'
+      ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md')
     rejects=""
     # 1. Marcadores adicionados pelo diff: "arquivo<TAB>linha<TAB>marcador"
     added=$(git diff "$base" -U0 -- . "${ph_excl[@]}" 2>/dev/null | awk '
@@ -463,17 +465,20 @@ case "$cmd" in
     command -v gh >/dev/null 2>&1 || have_gh=0
     [ "$have_gh" -eq 0 ] && echo "AVISO: gh indisponível; checando só a forma do marcador (estado das issues não verificado)" >&2
     ph_cache=" "
-    ph_state() { # imprime OPEN|CLOSED|MISSING|UNKNOWN (1 consulta gh por issue distinta)
+    PH_RESULT=""
+    # Resultado em $PH_RESULT (OPEN|CLOSED|MISSING|UNKNOWN), sem subshell: o cache sobrevive entre
+    # chamadas e há no máximo 1 consulta gh por issue distinta.
+    ph_state() {
       local n="$1" hit out
       hit=$(printf '%s' "$ph_cache" | tr ' ' '\n' | grep -m1 "^$n=" || true)
-      if [ -n "$hit" ]; then echo "${hit#*=}"; return; fi
-      if [ "$have_gh" -eq 0 ]; then echo UNKNOWN; return; fi
+      if [ -n "$hit" ]; then PH_RESULT="${hit#*=}"; return; fi
+      if [ "$have_gh" -eq 0 ]; then PH_RESULT=UNKNOWN; return; fi
       if out=$(gh issue view "$n" --json state -q .state 2>&1); then
         out=$(printf '%s' "$out" | tr -d '[:space:]')
       elif printf '%s' "$out" | grep -qi 'could not resolve\|not found'; then out=MISSING
       else out=UNKNOWN; echo "AVISO: falha ao consultar #$n no gh; estado não verificado" >&2
       fi
-      ph_cache="$ph_cache$n=$out "; echo "$out"
+      ph_cache="$ph_cache$n=$out "; PH_RESULT="$out"
     }
     while IFS=$'\t' read -r f l m; do
       [ -z "$m" ] && continue
@@ -483,7 +488,8 @@ case "$cmd" in
       fi
       n="${BASH_REMATCH[1]}"
       case ",$closes," in *",$n,"*) continue ;; esac  # coberto pela checagem da árvore
-      case "$(ph_state "$n")" in
+      ph_state "$n"
+      case "$PH_RESULT" in
         MISSING) rejects="$rejects  $f:$l issue #$n não existe"$'\n' ;;
         CLOSED) rejects="$rejects  $f:$l issue #$n está fechada"$'\n' ;;
       esac
@@ -491,13 +497,11 @@ case "$cmd" in
     # 2. Marcadores na árvore rastreada que apontam para issues que este PR fecha
     if [ -n "$closes" ]; then
       alt=$(printf '%s' "$closes" | tr ',' '|')
-      tree_hits=$(git grep -nIE "VETOR-PLACEHOLDER\(#($alt)\)" -- . "${ph_excl[@]}" 2>/dev/null || true)
-      while IFS= read -r hit; do
-        [ -z "$hit" ] && continue
-        f="${hit%%:*}"; rest="${hit#*:}"; l="${rest%%:*}"
+      # -z: "arquivo\0linha\0conteúdo\n", seguro para caminhos com ':'.
+      while IFS= read -r -d '' f && IFS= read -r -d '' l && IFS= read -r rest; do
         n=$(printf '%s' "$rest" | grep -oE 'VETOR-PLACEHOLDER\(#[0-9]+\)' | grep -oE "[0-9]+" | grep -xE "$alt" | head -n 1)
         rejects="$rejects  $f:$l marcador da issue #$n, que este PR fecha (remova o placeholder)"$'\n'
-      done <<< "$tree_hits"
+      done < <(git grep -z -nIE "VETOR-PLACEHOLDER\(#($alt)\)" -- . "${ph_excl[@]}" 2>/dev/null || true)
     fi
     if [ -n "$rejects" ]; then
       echo "FALHA: marcadores VETOR-PLACEHOLDER rejeitados:" >&2
