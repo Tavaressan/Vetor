@@ -64,4 +64,8 @@ if (prsFile) {
   }
 }
 
-console.log(renderReviewQueue(computeReviewQueue({ prs, statuses, now: Date.now() })));
+Deno.stdout.writeSync(
+  new TextEncoder().encode(
+    renderReviewQueue(computeReviewQueue({ prs, statuses, now: Date.now() })) + "\n",
+  ),
+);
