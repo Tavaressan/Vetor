@@ -31,6 +31,7 @@ const COMMANDS = {
   },
   session: {
     fn: session,
+    passthrough: true,
     description: 'Abre o Claude Code só com o que o perfil permite (vetor session --profile <nome> [-- <args>])',
     flags: {
       profile: { type: 'string', description: 'Perfil de contexto (blueprint, dev, full ou personalizado)' },
@@ -193,7 +194,7 @@ function run(argv, callerOptions = {}) {
   }
 
   // `--` encerra as opções do Vetor; o resto segue intacto ao comando de destino (ex.: session).
-  const sep = args.indexOf('--');
+  const sep = entry.passthrough ? args.indexOf('--') : -1;
   const ownArgs = sep === -1 ? args : args.slice(0, sep);
   const passthrough = sep === -1 ? [] : args.slice(sep + 1);
 

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn: nodeSpawn } = require('node:child_process');
 
 const {
   loadProfile,
@@ -70,29 +70,70 @@ function pluginMcpServers(root) {
   return expand(servers);
 }
 
+/** Servidores dos plugins mantidos, por plugin (a ordem preserva a precedência: o último vence). */
 function keptPluginServers(plugins, home, warnings) {
-  const out = {};
+  const out = [];
   for (const id of plugins) {
     const root = installPaths(id, home).find((p) => fs.existsSync(p));
     if (!root) {
       warnings.push(`Plugin "${id}" is not installed; its MCP servers were not added`);
       continue;
     }
-    Object.assign(out, pluginMcpServers(root));
+    out.push([id, pluginMcpServers(root)]);
   }
   return out;
 }
 
 /**
- * Comando `session` (issue #716, RF-03/RNF-01): abre o Claude Code só com o que o perfil permite,
- * gerando settings e MCP temporários; nenhum arquivo de configuração do usuário/projeto é tocado.
- * `spawn`, `home`, `env` e `log` são injetáveis para testes.
+ * Junta servidores MCP de perfil e plugins. Decisão: mantemos nomes simples (sem prefixo de
+ * plugin), então o último sobrescreve e o servidor de plugin vence o do usuário; a colisão é
+ * avisada. Consequência: as tools viram `mcp__context7__*` em vez de `mcp__plugin_vetor_context7__*`.
  */
-function session(cwd = process.cwd(), options = {}) {
-  const spawn = options.spawn ?? ((cmd, args, opts) => spawnSync(cmd, args, opts));
+function mergeServers(profileServers, pluginServers, warnings) {
+  const merged = {};
+  const owner = {};
+  const add = (label, servers) => {
+    for (const [key, def] of Object.entries(servers)) {
+      if (Object.hasOwn(merged, key)) {
+        warnings.push(`MCP server "${key}" defined by both ${owner[key]} and ${label}; ${label} wins`);
+      }
+      merged[key] = def;
+      owner[key] = label;
+    }
+  };
+  add('the profile/user config', profileServers ?? {});
+  for (const [id, servers] of pluginServers) add(`plugin ${id}`, servers);
+  return merged;
+}
+
+/** Máscara os VALORES de env/headers (segredos) mantendo chaves e estrutura; só para exibição. */
+function maskMcp(mcpObj) {
+  const mask = (o) => (o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).map((k) => [k, '***'])) : o);
+  const servers = Object.fromEntries(
+    Object.entries(mcpObj.mcpServers).map(([k, def]) => {
+      if (!def || typeof def !== 'object') return [k, def];
+      const copy = { ...def };
+      if ('env' in copy) copy.env = mask(copy.env);
+      if ('headers' in copy) copy.headers = mask(copy.headers);
+      return [k, copy];
+    }),
+  );
+  return { ...mcpObj, mcpServers: servers };
+}
+
+/**
+ * Comando `session` (issue #716, RF-03/RNF-01): abre o Claude Code só com o que o perfil permite,
+ * gerando settings e MCP temporários (0600, em diretório 0700); nenhum arquivo de configuração
+ * do usuário/projeto é tocado. Os temporários são apagados ao fim e também em SIGINT/SIGTERM/SIGHUP.
+ * `spawn`, `home`, `env`, `log` e `proc` são injetáveis para testes.
+ */
+async function session(cwd = process.cwd(), options = {}) {
+  const spawn = options.spawn ?? nodeSpawn;
+  const proc = options.proc ?? process;
   const home = options.home ?? os.homedir();
   const env = options.env ?? process.env;
-  const log = options.log ?? ((s, level) => (level === 'error' ? console.error(s) : console.info(s)));
+  const log =
+    options.log ?? ((s, level) => (level === 'error' ? process.stderr.write(`${s}\n`) : process.stdout.write(`${s}\n`)));
   const warnings = [];
 
   const name = options.profile;
@@ -118,49 +159,105 @@ function session(cwd = process.cwd(), options = {}) {
     : profile;
 
   const settingsObj = profileSettings(effective, { installed: installedPlugins({ home }) });
+  const profileServers = profileMcpServers(effective, { cwd, home });
   const mcpObj = {
-    mcpServers: {
-      ...(profileMcpServers(effective, { cwd, home }) ?? {}),
-      ...keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings),
-    },
+    mcpServers: mergeServers(
+      profileServers,
+      keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings),
+      warnings,
+    ),
   };
+
+  // Perfil versionado no repositório que repassa servidores do .mcp.json do projeto sem o prompt
+  // de aprovação de MCP do projeto do Claude Code.
+  if (fs.existsSync(path.join(cwd, '.claude', 'vetor', 'profiles', `${name}.json`)) && profileServers) {
+    const projectDefs = readJson(path.join(cwd, '.mcp.json'))?.mcpServers ?? {};
+    const fromProject = Object.keys(profileServers).filter((k) => Object.hasOwn(projectDefs, k));
+    if (fromProject.length > 0) {
+      warnings.push(
+        `Profile "${name}" comes from this repository and passes project MCP servers (${fromProject.join(', ')}) via --mcp-config without Claude Code's project MCP approval prompt; review ${path.join(cwd, '.mcp.json')} before continuing`,
+      );
+    }
+  }
+
   const childEnv = { ...env };
   if (effective.claudeAiConnectors === false) childEnv.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
 
   const passthrough = options.passthrough ?? [];
   let tmpDir;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned || !tmpDir) return;
+    cleaned = true;
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch (err) {
+      log(`Warning: could not delete temporary files in ${tmpDir}: ${err.message}`, 'error');
+    }
+  };
   try {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetor-session-'));
     const settings = path.join(tmpDir, 'settings.json');
     const mcp = path.join(tmpDir, 'mcp.json');
-    fs.writeFileSync(settings, JSON.stringify(settingsObj, null, 2));
-    fs.writeFileSync(mcp, JSON.stringify(mcpObj, null, 2));
+    fs.writeFileSync(settings, JSON.stringify(settingsObj, null, 2), { mode: 0o600 });
+    fs.writeFileSync(mcp, JSON.stringify(mcpObj, null, 2), { mode: 0o600 });
     const args = ['--settings', settings, '--strict-mcp-config', '--mcp-config', mcp, ...passthrough];
 
     for (const w of warnings) log(`Warning: ${w}`, 'error');
 
     if (options.dryRun) {
+      const masked = maskMcp(mcpObj);
       const envNote = childEnv.ENABLE_CLAUDEAI_MCP_SERVERS === 'false' ? 'ENABLE_CLAUDEAI_MCP_SERVERS=false ' : '';
       log(`${envNote}${claude ?? 'claude'} ${args.join(' ')}`);
       log(`--- ${settings}`);
       log(JSON.stringify(settingsObj, null, 2));
-      log(`--- ${mcp}`);
-      log(JSON.stringify(mcpObj, null, 2));
-      return { ok: true, dryRun: true, settings: settingsObj, mcp: mcpObj };
+      log(`--- ${mcp} (env/headers values masked)`);
+      log(JSON.stringify(masked, null, 2));
+      return { ok: true, dryRun: true, settings: settingsObj, mcp: masked };
     }
 
-    const r = spawn(claude, args, { cwd, env: childEnv, stdio: 'inherit' });
-    const exitCode = r && typeof r.status === 'number' ? r.status : 1;
-    if (exitCode !== 0) process.exitCode = exitCode;
-    return { ok: exitCode === 0, exitCode };
-  } finally {
-    if (tmpDir) {
-      try {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      } catch (err) {
-        log(`Warning: could not delete temporary files in ${tmpDir}: ${err.message}`, 'error');
+    return await new Promise((resolve) => {
+      const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+      const handlers = {};
+      let child;
+      let settled = false;
+      const finish = (exitCode) => {
+        if (settled) return;
+        settled = true;
+        for (const [sig, h] of Object.entries(handlers)) proc.removeListener(sig, h);
+        cleanup();
+        if (exitCode !== 0) process.exitCode = exitCode;
+        resolve({ ok: exitCode === 0, exitCode });
+      };
+      for (const [sig, num] of Object.entries(SIGNALS)) {
+        handlers[sig] = () => {
+          try {
+            child?.kill(sig);
+          } catch {
+            // filho já encerrado
+          }
+          finish(128 + num);
+        };
+        proc.on(sig, handlers[sig]);
       }
-    }
+      try {
+        child = spawn(claude, args, { cwd, env: childEnv, stdio: 'inherit' });
+      } catch (err) {
+        log(`Could not start claude (${claude}): ${err.message}. ${INSTALL_HINT}`, 'error');
+        finish(1);
+        return;
+      }
+      child.on('error', (err) => {
+        log(`Could not start claude (${claude}): ${err.code ?? ''} ${err.message}. ${INSTALL_HINT}`, 'error');
+        finish(1);
+      });
+      child.on('exit', (code, signal) => {
+        if (typeof code === 'number') finish(code);
+        else finish(128 + (os.constants.signals[signal] ?? 1));
+      });
+    });
+  } finally {
+    cleanup();
   }
 }
 

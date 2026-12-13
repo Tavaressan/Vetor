@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const { EventEmitter } = require('node:events');
 const { session } = require('../lib/commands/session.js');
 const { run } = require('../lib/router.js');
 
@@ -48,13 +49,25 @@ function hashAll(files) {
   return h.digest('hex');
 }
 
+/** Filho falso: emite `exit` (ou `error`) no próximo tick. */
+function fakeChild({ code = 0, signal = null, error = null, hold = false } = {}) {
+  const ee = new EventEmitter();
+  ee.killed = [];
+  ee.kill = (sig) => ee.killed.push(sig);
+  if (!hold) {
+    setImmediate(() => (error ? ee.emit('error', error) : ee.emit('exit', signal ? null : code, signal)));
+  }
+  return ee;
+}
+const okSpawn = () => fakeChild();
+
 function capture() {
   const out = [];
   const err = [];
   return { out, err, log: (s, level) => (level === 'error' ? err : out).push(s) };
 }
 
-test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o claude do PATH', () => {
+test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o claude do PATH', async () => {
   const sb = sandbox();
   const calls = [];
   let mcpFile;
@@ -64,10 +77,10 @@ test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o cla
     calls.push({ cmd, args, opts });
     settingsFile = args[args.indexOf('--settings') + 1];
     mcpFile = args[args.indexOf('--mcp-config') + 1];
-    return { status: 0, mcp: JSON.parse(fs.readFileSync(mcpFile, 'utf8')), settings: JSON.parse(fs.readFileSync(settingsFile, 'utf8')) };
+    return { child: fakeChild(), mcp: JSON.parse(fs.readFileSync(mcpFile, 'utf8')), settings: JSON.parse(fs.readFileSync(settingsFile, 'utf8')) };
   };
   let seen;
-  session(sb.cwd, {
+  await session(sb.cwd, {
     profile: 'blueprint',
     home: sb.home,
     env: sb.env,
@@ -75,7 +88,7 @@ test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o cla
     passthrough: ['--model', 'x'],
     spawn: (...a) => {
       seen = spawn(...a);
-      return seen;
+      return seen.child;
     },
   });
   assert.equal(calls.length, 1);
@@ -92,7 +105,7 @@ test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o cla
   assert.equal(fs.existsSync(path.dirname(mcpFile)), false);
 });
 
-test('arquivos de configuração do usuário e do projeto mantêm o mesmo hash', () => {
+test('arquivos de configuração do usuário e do projeto mantêm o mesmo hash', async () => {
   const sb = sandbox();
   const files = [
     path.join(sb.cwd, '.claude', 'settings.json'),
@@ -102,16 +115,16 @@ test('arquivos de configuração do usuário e do projeto mantêm o mesmo hash',
     path.join(sb.home, '.claude', 'plugins', 'installed_plugins.json'),
   ];
   const before = hashAll(files);
-  session(sb.cwd, { profile: 'blueprint', home: sb.home, env: sb.env, log: capture().log, spawn: () => ({ status: 0 }) });
-  session(sb.cwd, { profile: 'dev', dryRun: true, home: sb.home, env: sb.env, log: capture().log });
+  await session(sb.cwd, { profile: 'blueprint', home: sb.home, env: sb.env, log: capture().log, spawn: okSpawn });
+  await session(sb.cwd, { profile: 'dev', dryRun: true, home: sb.home, env: sb.env, log: capture().log });
   assert.equal(hashAll(files), before);
 });
 
-test('--dry-run imprime comando e arquivos sem executar', () => {
+test('--dry-run imprime comando e arquivos sem executar', async () => {
   const sb = sandbox();
   const c = capture();
   let ran = false;
-  session(sb.cwd, { profile: 'blueprint', dryRun: true, home: sb.home, env: sb.env, log: c.log, spawn: () => ((ran = true), { status: 0 }) });
+  await session(sb.cwd, { profile: 'blueprint', dryRun: true, home: sb.home, env: sb.env, log: c.log, spawn: () => ((ran = true), fakeChild()) });
   assert.equal(ran, false);
   const text = c.out.join('\n');
   assert.match(text, /--strict-mcp-config/);
@@ -119,34 +132,34 @@ test('--dry-run imprime comando e arquivos sem executar', () => {
   assert.match(text, /"context7"/);
 });
 
-test('sem claude no PATH: sai com instrução de instalação', () => {
+test('sem claude no PATH: sai com instrução de instalação', async () => {
   const sb = sandbox({ withClaude: false });
   const c = capture();
   const prev = process.exitCode;
-  const r = session(sb.cwd, { profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, spawn: () => assert.fail('não deve rodar') });
+  const r = await session(sb.cwd, { profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, spawn: () => assert.fail('não deve rodar') });
   process.exitCode = prev;
   assert.equal(r.ok, false);
   assert.match(c.err.join('\n'), /claude not found on PATH.*Install/);
 });
 
-test('perfil inexistente lista os disponíveis e sai com código de uso incorreto', () => {
+test('perfil inexistente lista os disponíveis e sai com código de uso incorreto', async () => {
   const sb = sandbox();
   const c = capture();
   const prev = process.exitCode;
-  const r = session(sb.cwd, { profile: 'nope', home: sb.home, env: sb.env, log: c.log });
+  const r = await session(sb.cwd, { profile: 'nope', home: sb.home, env: sb.env, log: c.log });
   process.exitCode = prev;
   assert.equal(r.exitCode, 2);
   assert.match(c.err.join('\n'), /Available profiles: blueprint, dev, full/);
 });
 
-test('--keep-plugin mantém o plugin só nesta sessão', () => {
+test('--keep-plugin mantém o plugin só nesta sessão', async () => {
   const sb = sandbox();
   const c = capture();
-  const r = session(sb.cwd, { profile: 'blueprint', keepPlugin: ['other@market'], dryRun: true, home: sb.home, env: sb.env, log: c.log });
+  const r = await session(sb.cwd, { profile: 'blueprint', keepPlugin: ['other@market'], dryRun: true, home: sb.home, env: sb.env, log: c.log });
   assert.equal(r.settings.enabledPlugins, undefined);
 });
 
-test('falha ao apagar temporários só avisa', () => {
+test('falha ao apagar temporários só avisa', async () => {
   const sb = sandbox();
   const c = capture();
   const orig = fs.rmSync;
@@ -154,7 +167,7 @@ test('falha ao apagar temporários só avisa', () => {
     throw new Error('boom');
   };
   try {
-    const r = session(sb.cwd, { profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, spawn: () => ({ status: 0 }) });
+    const r = await session(sb.cwd, { profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, spawn: okSpawn });
     assert.equal(r.ok, true);
   } finally {
     fs.rmSync = orig;
@@ -175,4 +188,139 @@ test('router: separa -- e aceita --keep-plugin repetido', async () => {
   assert.match(text, /--resume/);
   assert.doesNotMatch(text, /other@market/);
   assert.match(c.err.join('\n'), /"x@y" is not installed/);
+});
+
+test('temporários são gravados com modo 0600', async () => {
+  const sb = sandbox();
+  const modes = [];
+  await session(sb.cwd, {
+    profile: 'blueprint',
+    home: sb.home,
+    env: sb.env,
+    log: capture().log,
+    spawn: (cmd, args) => {
+      for (const f of [args[args.indexOf('--settings') + 1], args[args.indexOf('--mcp-config') + 1]]) {
+        modes.push(fs.statSync(f).mode & 0o777);
+      }
+      return fakeChild();
+    },
+  });
+  assert.deepEqual(modes, [0o600, 0o600]);
+});
+
+test('sinal no pai repassa ao filho e remove o diretório temporário', async () => {
+  const sb = sandbox();
+  const proc = new EventEmitter();
+  let dir;
+  let child;
+  const p = session(sb.cwd, {
+    profile: 'blueprint',
+    home: sb.home,
+    env: sb.env,
+    log: capture().log,
+    proc,
+    spawn: (cmd, args) => {
+      dir = path.dirname(args[1]);
+      child = fakeChild({ hold: true });
+      return child;
+    },
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fs.existsSync(dir), true);
+  const prev = process.exitCode;
+  proc.emit('SIGTERM');
+  const r = await p;
+  process.exitCode = prev;
+  assert.deepEqual(child.killed, ['SIGTERM']);
+  assert.equal(r.exitCode, 143);
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal(proc.listenerCount('SIGTERM'), 0);
+});
+
+test('filho morto por sinal sai com 128+n', async () => {
+  const sb = sandbox();
+  const prev = process.exitCode;
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: capture().log,
+    spawn: () => fakeChild({ signal: 'SIGINT' }),
+  });
+  process.exitCode = prev;
+  assert.equal(r.exitCode, 130);
+});
+
+test('erro de spawn (ENOENT) dá mensagem clara, saída 1 e limpa temporários', async () => {
+  const sb = sandbox();
+  const c = capture();
+  let dir;
+  const prev = process.exitCode;
+  const err = Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' });
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log,
+    spawn: (cmd, args) => ((dir = path.dirname(args[1])), fakeChild({ error: err })),
+  });
+  process.exitCode = prev;
+  assert.equal(r.exitCode, 1);
+  assert.match(c.err.join('\n'), /Could not start claude.*ENOENT/);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test('--dry-run mascara valores de env e headers mas mantém as chaves', async () => {
+  const sb = sandbox();
+  fs.writeFileSync(
+    path.join(sb.home, '.claude.json'),
+    JSON.stringify({ mcpServers: { sec: { command: 'x', env: { TOKEN: 'supersecret' }, headers: { Authorization: 'Bearer abc123' } } } }),
+  );
+  fs.mkdirSync(path.join(sb.cwd, '.claude', 'vetor', 'profiles'), { recursive: true });
+  const c = capture();
+  const r = await session(sb.cwd, { profile: 'dev', dryRun: true, home: sb.home, env: sb.env, log: c.log });
+  assert.ok(r.ok);
+  // perfil personalizado do usuário com o servidor
+  fs.mkdirSync(path.join(sb.home, '.config', 'vetor', 'profiles'), { recursive: true });
+  fs.writeFileSync(path.join(sb.home, '.config', 'vetor', 'profiles', 'sec.json'), JSON.stringify({ mcpServers: ['sec'], plugins: [] }));
+  const c2 = capture();
+  await session(sb.cwd, { profile: 'sec', dryRun: true, home: sb.home, env: sb.env, log: c2.log });
+  const text = c2.out.join('\n');
+  assert.match(text, /"TOKEN": "\*\*\*"/);
+  assert.match(text, /"Authorization": "\*\*\*"/);
+  assert.doesNotMatch(text, /supersecret|abc123/);
+});
+
+test('colisão de chaves de servidores MCP avisa quem venceu', async () => {
+  const sb = sandbox();
+  fs.writeFileSync(path.join(sb.home, '.claude.json'), JSON.stringify({ mcpServers: { context7: { command: 'mine' } } }));
+  fs.mkdirSync(path.join(sb.home, '.config', 'vetor', 'profiles'), { recursive: true });
+  fs.writeFileSync(path.join(sb.home, '.config', 'vetor', 'profiles', 'col.json'), JSON.stringify({ mcpServers: ['context7'], plugins: ['vetor@vetor'] }));
+  const c = capture();
+  const r = await session(sb.cwd, { profile: 'col', dryRun: true, home: sb.home, env: sb.env, log: c.log });
+  assert.match(c.err.join('\n'), /"context7".*plugin vetor@vetor wins/);
+  assert.notEqual(r.mcp.mcpServers.context7.command, 'mine');
+});
+
+test('perfil do projeto que repassa servidores do .mcp.json avisa sobre a aprovação', async () => {
+  const sb = sandbox();
+  fs.writeFileSync(path.join(sb.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { proj: { command: 'p' } } }));
+  fs.mkdirSync(path.join(sb.cwd, '.claude', 'vetor', 'profiles'), { recursive: true });
+  fs.writeFileSync(path.join(sb.cwd, '.claude', 'vetor', 'profiles', 'repo.json'), JSON.stringify({ mcpServers: ['proj'], plugins: [] }));
+  const c = capture();
+  await session(sb.cwd, { profile: 'repo', dryRun: true, home: sb.home, env: sb.env, log: c.log });
+  assert.match(c.err.join('\n'), /comes from this repository.*proj.*approval prompt/);
+});
+
+test('router: -- só vale para comandos com passthrough (install -- x continua falhando)', async () => {
+  const c = [];
+  const orig = console.error;
+  const prev = process.exitCode;
+  console.error = (m) => c.push(String(m));
+  const origInfo = console.info;
+  console.info = () => {};
+  try {
+    await run(['status', '--', 'x']);
+  } finally {
+    console.error = orig;
+    console.info = origInfo;
+  }
+  const failed = process.exitCode === 1;
+  process.exitCode = prev;
+  assert.ok(failed);
+  assert.match(c.join('\n'), /Opção desconhecida: --/);
 });
