@@ -1,0 +1,288 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn: nodeSpawn } = require('node:child_process');
+
+const {
+  loadProfile,
+  listProfiles,
+  profileSettings,
+  installedPlugins,
+  profileMcpServers,
+} = require('../context/profiles.js');
+
+const EXIT_USAGE = 2;
+const INSTALL_HINT = 'Install Claude Code: https://docs.claude.com/en/docs/claude-code/setup';
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Primeiro `claude` executável no PATH (respeita wrappers do sistema). */
+function findClaude(env) {
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+  for (const dir of String(env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const file = path.join(dir, `claude${ext}`);
+      try {
+        if (!fs.statSync(file).isFile()) continue;
+        fs.accessSync(file, fs.constants.X_OK);
+        return file;
+      } catch {
+        // próximo candidato
+      }
+    }
+  }
+  return null;
+}
+
+/** Instalações do plugin (`<nome>@<marketplace>`), da mais recente para a mais antiga. */
+function installPaths(id, home) {
+  const entries = readJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'))?.plugins?.[id];
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .filter((e) => e && typeof e.installPath === 'string')
+    .sort((a, b) => String(b.lastUpdated ?? '').localeCompare(String(a.lastUpdated ?? '')))
+    .map((e) => e.installPath);
+}
+
+/** Servidores MCP declarados no manifesto do plugin (inline, caminho ou `.mcp.json`). */
+function pluginMcpServers(root) {
+  const manifest = readJson(path.join(root, '.claude-plugin', 'plugin.json')) ?? {};
+  let servers = manifest.mcpServers;
+  if (typeof servers === 'string') servers = readJson(path.resolve(root, servers));
+  if (!servers || typeof servers !== 'object') servers = readJson(path.join(root, '.mcp.json'));
+  if (servers && typeof servers.mcpServers === 'object') servers = servers.mcpServers;
+  if (!servers || typeof servers !== 'object') return {};
+  const expand = (v) => {
+    if (typeof v === 'string') return v.split('${CLAUDE_PLUGIN_ROOT}').join(root);
+    if (Array.isArray(v)) return v.map(expand);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x)]));
+    return v;
+  };
+  return expand(servers);
+}
+
+/** Servidores dos plugins mantidos, por plugin (a ordem preserva a precedência: o último vence). */
+function keptPluginServers(plugins, home, warnings) {
+  const out = [];
+  for (const id of plugins) {
+    const root = installPaths(id, home).find((p) => fs.existsSync(p));
+    if (!root) {
+      warnings.push(`Plugin "${id}" is not installed; its MCP servers were not added`);
+      continue;
+    }
+    out.push([id, pluginMcpServers(root)]);
+  }
+  return out;
+}
+
+/**
+ * Junta servidores MCP de perfil e plugins. Decisão: mantemos nomes simples (sem prefixo de
+ * plugin), então o último sobrescreve e o servidor de plugin vence o do usuário; a colisão é
+ * avisada. Consequência: as tools viram `mcp__context7__*` em vez de `mcp__plugin_vetor_context7__*`.
+ */
+function mergeServers(profileServers, pluginServers, warnings) {
+  const merged = {};
+  const owner = {};
+  const add = (label, servers) => {
+    for (const [key, def] of Object.entries(servers)) {
+      if (Object.hasOwn(merged, key)) {
+        warnings.push(`MCP server "${key}" defined by both ${owner[key]} and ${label}; ${label} wins`);
+      }
+      merged[key] = def;
+      owner[key] = label;
+    }
+  };
+  add('the profile/user config', profileServers ?? {});
+  for (const [id, servers] of pluginServers) add(`plugin ${id}`, servers);
+  return merged;
+}
+
+/** Máscara os VALORES de env/headers (segredos) mantendo chaves e estrutura; só para exibição. */
+function maskMcp(mcpObj) {
+  const mask = (o) => (o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).map((k) => [k, '***'])) : o);
+  const servers = Object.fromEntries(
+    Object.entries(mcpObj.mcpServers).map(([k, def]) => {
+      if (!def || typeof def !== 'object') return [k, def];
+      const copy = { ...def };
+      if ('env' in copy) copy.env = mask(copy.env);
+      if ('headers' in copy) copy.headers = mask(copy.headers);
+      return [k, copy];
+    }),
+  );
+  return { ...mcpObj, mcpServers: servers };
+}
+
+/**
+ * Comando `session` (issue #716, RF-03/RNF-01): abre o Claude Code só com o que o perfil permite,
+ * gerando settings e MCP temporários (0600, em diretório 0700); nenhum arquivo de configuração
+ * do usuário/projeto é tocado. Os temporários são apagados ao fim e também em SIGINT/SIGTERM/SIGHUP.
+ * `spawn`, `home`, `env`, `log` e `proc` são injetáveis para testes.
+ */
+async function session(cwd = process.cwd(), options = {}) {
+  const spawn = options.spawn ?? nodeSpawn;
+  const proc = options.proc ?? process;
+  const home = options.home ?? os.homedir();
+  const env = options.env ?? process.env;
+  const log =
+    options.log ?? ((s, level) => (level === 'error' ? process.stderr.write(`${s}\n`) : process.stdout.write(`${s}\n`)));
+  const warnings = [];
+
+  const name = options.profile;
+  const profile = name ? loadProfile(name, { cwd, home, warnings }) : null;
+  if (!profile) {
+    const available = listProfiles({ cwd, home }).join(', ');
+    const head = name ? `Profile "${name}" does not exist.` : 'Missing --profile <name>.';
+    log(`${head} Available profiles: ${available}`, 'error');
+    process.exitCode = EXIT_USAGE;
+    return { ok: false, exitCode: EXIT_USAGE };
+  }
+
+  const claude = findClaude(env);
+  if (!claude && !options.dryRun) {
+    log(`claude not found on PATH. ${INSTALL_HINT}`, 'error');
+    process.exitCode = 1;
+    return { ok: false, exitCode: 1 };
+  }
+
+  const keep = [options.keepPlugin ?? []].flat().flatMap((v) => String(v).split(',')).filter(Boolean);
+  const effective = Array.isArray(profile.plugins)
+    ? { ...profile, plugins: [...new Set([...profile.plugins, ...keep])] }
+    : profile;
+
+  const settingsObj = profileSettings(effective, { installed: installedPlugins({ home }) });
+  const profileServers = profileMcpServers(effective, { cwd, home });
+  const mcpObj = {
+    mcpServers: mergeServers(
+      profileServers,
+      keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings),
+      warnings,
+    ),
+  };
+
+  // Perfil versionado no repositório que repassa servidores do .mcp.json do projeto sem o prompt
+  // de aprovação de MCP do projeto do Claude Code.
+  if (fs.existsSync(path.join(cwd, '.claude', 'vetor', 'profiles', `${name}.json`)) && profileServers) {
+    const projectDefs = readJson(path.join(cwd, '.mcp.json'))?.mcpServers ?? {};
+    const fromProject = Object.keys(profileServers).filter((k) => Object.hasOwn(projectDefs, k));
+    if (fromProject.length > 0) {
+      warnings.push(
+        `Profile "${name}" comes from this repository and passes project MCP servers (${fromProject.join(', ')}) via --mcp-config without Claude Code's project MCP approval prompt; review ${path.join(cwd, '.mcp.json')} before continuing`,
+      );
+    }
+  }
+
+  const childEnv = { ...env };
+  if (effective.claudeAiConnectors === false) childEnv.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+
+  const passthrough = options.passthrough ?? [];
+  let tmpDir;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned || !tmpDir) return;
+    cleaned = true;
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch (err) {
+      log(`Warning: could not delete temporary files in ${tmpDir}: ${err.message}`, 'error');
+    }
+  };
+  try {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetor-session-'));
+    const settings = path.join(tmpDir, 'settings.json');
+    const mcp = path.join(tmpDir, 'mcp.json');
+    fs.writeFileSync(settings, JSON.stringify(settingsObj, null, 2), { mode: 0o600 });
+    fs.writeFileSync(mcp, JSON.stringify(mcpObj, null, 2), { mode: 0o600 });
+    const args = ['--settings', settings, '--strict-mcp-config', '--mcp-config', mcp, ...passthrough];
+
+    for (const w of warnings) log(`Warning: ${w}`, 'error');
+
+    if (options.dryRun) {
+      const masked = maskMcp(mcpObj);
+      const envNote = childEnv.ENABLE_CLAUDEAI_MCP_SERVERS === 'false' ? 'ENABLE_CLAUDEAI_MCP_SERVERS=false ' : '';
+      log(`${envNote}${claude ?? 'claude'} ${args.join(' ')}`);
+      log(`--- ${settings}`);
+      log(JSON.stringify(settingsObj, null, 2));
+      log(`--- ${mcp} (env/headers values masked)`);
+      log(JSON.stringify(masked, null, 2));
+      return { ok: true, dryRun: true, settings: settingsObj, mcp: masked };
+    }
+
+    return await new Promise((resolve) => {
+      const killTimeoutMs = options.killTimeoutMs ?? 5000;
+      const SIGKILL_NUM = 9;
+      const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+      const handlers = {};
+      let child;
+      let settled = false;
+      let timer;
+      const finish = (exitCode) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        for (const [sig, h] of Object.entries(handlers)) proc.removeListener(sig, h);
+        cleanup();
+        if (exitCode !== 0) process.exitCode = exitCode;
+        resolve({ ok: exitCode === 0, exitCode });
+      };
+      for (const [sig, num] of Object.entries(SIGNALS)) {
+        handlers[sig] = () => {
+          // Sem filho ainda: nada a esperar.
+          if (!child) {
+            finish(128 + num);
+            return;
+          }
+          // SIGINT (Ctrl-C no tty) já chega ao filho pelo grupo foreground: o pai só ignora,
+          // para não entregá-lo em dobro (duplo Ctrl-C = sair já no claude).
+          if (sig !== 'SIGINT') {
+            try {
+              child.kill(sig);
+            } catch {
+              // filho já encerrado
+            }
+          }
+          // O `exit` do filho chama finish; o timer garante a limpeza se ele não responder.
+          if (!timer) {
+            timer = setTimeout(() => {
+              try {
+                child.kill('SIGKILL');
+              } catch {
+                // filho já encerrado
+              }
+              finish(128 + SIGKILL_NUM);
+            }, killTimeoutMs);
+            timer.unref?.();
+          }
+        };
+        proc.on(sig, handlers[sig]);
+      }
+      try {
+        child = spawn(claude, args, { cwd, env: childEnv, stdio: 'inherit' });
+      } catch (err) {
+        log(`Could not start claude (${claude}): ${err.message}. ${INSTALL_HINT}`, 'error');
+        finish(1);
+        return;
+      }
+      child.on('error', (err) => {
+        log(`Could not start claude (${claude}): ${err.code ?? ''} ${err.message}. ${INSTALL_HINT}`, 'error');
+        finish(1);
+      });
+      child.on('exit', (code, signal) => {
+        if (typeof code === 'number') finish(code);
+        else finish(128 + (os.constants.signals[signal] ?? 1));
+      });
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+module.exports = { session, findClaude, pluginMcpServers };
