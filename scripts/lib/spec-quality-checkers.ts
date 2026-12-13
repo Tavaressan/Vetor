@@ -72,7 +72,10 @@ function contractEntryGaps(body: string): { gaps: Gap[]; entries: number } {
   let entries = 0;
   for (const line of body.split("\n")) {
     if (!line.trim().startsWith("|")) continue;
-    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    // #746: `\|` escapado é conteúdo da célula, não separador de coluna.
+    const cells = line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) =>
+      c.trim().replace(/\\\|/g, "|")
+    );
     if (cells.every((c) => /^:?-*:?$/.test(c))) continue; // separador ou linha em branco
     if (/^symbol$/i.test(cells[0])) continue; // cabeçalho
     entries++;

@@ -67,3 +67,28 @@ Deno.test("#717: Spec sem a seção tem o mesmo resultado que antes", () => {
 Deno.test("#717: linha em branco do template é ignorada", () => {
   assertEquals(contractGaps(spec(HEADER + "| | | | | |")), []);
 });
+
+Deno.test("#746: pipe escapado na signature não desloca colunas nem gera falso gap", () => {
+  const text = spec(HEADER + "| parseX | (s: 'a' \\| 'b') => X | scripts | #10 | #11 |");
+  assertEquals(contractGaps(text), []);
+});
+
+Deno.test("#746: pipe escapado com producer ausente reporta só o producer", () => {
+  const gaps = contractGaps(spec(HEADER + "| parseX | (s: 'a' \\| 'b') => X | scripts | | #11 |"));
+  assertEquals(gaps.length, 1);
+  assert(gaps[0].problem.includes("producer"));
+});
+
+Deno.test("#746: producer (#N) literal do template continua sendo gap", () => {
+  const gaps = contractGaps(spec(HEADER + "| parseX | () => X | scripts | producer (#N) | #11 |"));
+  assertEquals(gaps.length, 1);
+  assert(gaps[0].problem.includes("producer"));
+});
+
+Deno.test("#746: linha parcialmente preenchida reporta só a coluna que falta", () => {
+  const gaps = contractGaps(spec(HEADER + "| parseX | () => X | scripts | #10 |  |"));
+  assertEquals(gaps, []);
+  const onlySignature = contractGaps(spec(HEADER + "| parseX |  | scripts | #10 |  |"));
+  assertEquals(onlySignature.length, 1);
+  assert(onlySignature[0].problem.includes("signature"));
+});
