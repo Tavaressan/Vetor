@@ -68,6 +68,15 @@ cmd="${1:-}"
 SELF="$0"
 case "$SELF" in */*) SELF="$(cd "$(dirname "$SELF")" && pwd -P)/$(basename "$SELF")" ;; esac
 
+# Exclusões do marcador `VETOR-PLACEHOLDER`: fonte única de placeholder-scan e placeholder-list
+# (e, por ele, do guardian). Só entram os arquivos que DOCUMENTAM ou testam o marcador (listados um
+# a um, sem curingas): um marcador real em outro caminho (docs/specs/outra.md, .opencode/) vale.
+ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts'
+  ':!scripts/guardian-audit.ts' ':!scripts/tests/guardian-audit_test.ts'
+  ':!docs/specs/skeleton-first-tracked-placeholders.md'
+  ':!docs/specs/module-interface-contract.md'
+  ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md')
+
 # --- prepare / finalize determinísticos (issues #543, #542) -------------------------------------
 # Funções chamadas pelos subcomandos `prepare` e `finalize` (definidas antes do `case`).
 
@@ -166,16 +175,7 @@ _vc_prepare() {
       [ -f "$map" ] || { echo "ERRO: $map ausente e sem --test-cmd (rode /vetor:install)" >&2; return 1; }
       while IFS= read -r mod; do
         cmd=$(_vc_command_for_module "$map" "$mod")
-        # Exclusões do marcador `VETOR-PLACEHOLDER`: fonte única de placeholder-scan e placeholder-list
-# (e, por ele, do guardian). Só entram os arquivos que DOCUMENTAM ou testam o marcador (listados um
-# a um, sem curingas): um marcador real em outro caminho (docs/specs/outra.md, .opencode/) vale.
-ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts'
-  ':!scripts/guardian-audit.ts' ':!scripts/tests/guardian-audit_test.ts'
-  ':!docs/specs/skeleton-first-tracked-placeholders.md'
-  ':!docs/specs/module-interface-contract.md'
-  ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md')
-
-case "$cmd" in ""|*"sem suíte de testes"*) echo "Módulo $mod: skipped (no test suite)"; continue ;; esac
+        case "$cmd" in ""|*"sem suíte de testes"*) echo "Módulo $mod: skipped (no test suite)"; continue ;; esac
         cmds+=("$cmd")
       done < <(git diff --name-only "origin/$default" | _vc_modules_for_files "$map")
     fi
