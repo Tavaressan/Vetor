@@ -50,6 +50,14 @@
 
 ## Integrations / Dependencies
 
+## Interface Contract
+
+<!-- Opcional: só quando há componentes em 2+ módulos com dependência entre eles. -->
+
+| symbol | signature | module | producer (#N) | consumers (#M, ...) |
+|--------|-----------|--------|---------------|---------------------|
+| | | | | |
+
 ## Edge Cases
 
 ## Error Handling
