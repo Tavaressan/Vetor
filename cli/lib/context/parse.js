@@ -7,7 +7,8 @@ const path = require('node:path');
 function parseTokens(text) {
   const m = /^\s*([\d.,]+)\s*([kKmM]?)\s*$/.exec(String(text));
   if (!m) return null;
-  const n = Number.parseFloat(m[1].replace(',', '.'));
+  const raw = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.');
+  const n = Number.parseFloat(raw);
   if (Number.isNaN(n)) return null;
   const mult = { '': 1, k: 1000, m: 1000000 }[m[2].toLowerCase()];
   return Math.round(n * mult);

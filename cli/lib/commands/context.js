@@ -55,20 +55,52 @@ function readLimit(cwd) {
   return Number.isFinite(v) ? v : DEFAULT_LIMIT;
 }
 
+const EXCLUDED = /^(messages|autocompact buffer)/i;
+
+/** Fontes por origem (conector, MCP, plugin, skill, memória); o que não tem fonte fica em `categories`. */
+function sourceRows(m) {
+  const rows = [];
+  for (const [name, tokens] of Object.entries(m.mcpByServer ?? {})) {
+    const kind = /^claude\.ai/i.test(name) ? 'connector' : /^plugin:/i.test(name) ? 'plugin' : 'mcp';
+    rows.push({ kind, name, tokens });
+  }
+  for (const [name, tokens] of Object.entries(m.skillsByOrigin ?? {})) {
+    rows.push({ kind: /^plugin/i.test(name) ? 'plugin' : 'skill', name: `skills: ${name}`, tokens });
+  }
+  const hasServers = rows.some((r) => r.kind !== 'skill' && !r.name.startsWith('skills:'));
+  const hasSkills = Object.keys(m.skillsByOrigin ?? {}).length > 0;
+  const rest = [];
+  const excluded = [];
+  for (const c of m.categories) {
+    if (EXCLUDED.test(c.name)) excluded.push(c);
+    else if (/^memory/i.test(c.name)) rows.push({ kind: 'memory', name: c.name, tokens: c.tokens });
+    else if (/^mcp tools/i.test(c.name) && hasServers) continue;
+    else if (/^mcp tools/i.test(c.name)) rows.push({ kind: 'mcp', name: c.name, tokens: c.tokens });
+    else if (/^skills$/i.test(c.name) && hasSkills) continue;
+    else rest.push(c);
+  }
+  return { rows, rest, excluded };
+}
+
 function buildReport({ measured, floor }) {
-  const floorByName = Object.fromEntries((floor?.categories ?? []).map((c) => [c.name, c.tokens]));
-  const sources = measured.categories
-    .map((c) => ({
-      name: c.name,
-      tokens: c.tokens,
-      removable: floor ? Math.max(0, c.tokens - (floorByName[c.name] ?? 0)) : 0,
-    }))
-    .sort((a, b) => b.tokens - a.tokens);
+  const cur = sourceRows(measured);
+  const fl = floor ? sourceRows(floor) : null;
+  const key = (r) => `${r.kind ?? 'category'}:${r.name}`;
+  const floorTokens = new Map(fl ? [...fl.rows, ...fl.rest].map((r) => [key(r), r.tokens]) : []);
+  const withRemovable = (r) => ({
+    ...r,
+    removable: floor ? Math.max(0, r.tokens - (floorTokens.get(key(r)) ?? 0)) : 0,
+  });
+  const sources = cur.rows.map(withRemovable).sort((a, b) => b.tokens - a.tokens);
+  const categories = cur.rest.map(withRemovable).sort((a, b) => b.tokens - a.tokens);
+  if (!floor) {
+    for (const s of sources) if (s.kind === 'connector' || s.kind === 'mcp') s.removable = s.tokens;
+  }
   const floorTotal = floor ? floor.total : null;
   const removable = floor
     ? Math.max(0, measured.total - floor.total)
-    : sources.filter((s) => /^mcp/i.test(s.name)).reduce((a, s) => a + s.tokens, 0);
-  return { sources, floor: floorTotal, removable };
+    : sources.filter((s) => s.kind === 'mcp' || s.kind === 'connector').reduce((a, s) => a + s.tokens, 0);
+  return { sources, categories, excluded: cur.excluded, floor: floorTotal, removable };
 }
 
 /**
@@ -83,11 +115,11 @@ async function context(cwd = process.cwd(), options = {}) {
   const log = options.log ?? ((s) => console.info(s));
   const warnings = [DEFERRED_WARNING];
 
-  let measured = runProbe({ cwd, spawn, env });
+  let measured = runProbe({ cwd, home, spawn, env });
   let floor = null;
   let fallbackReason = null;
   if (measured.ok) {
-    const f = runProbe({ cwd, spawn, env, profile: BUILTIN_PROFILES.blueprint });
+    const f = runProbe({ cwd, home, spawn, env, profile: BUILTIN_PROFILES.blueprint });
     if (f.ok) floor = f;
     else warnings.push(`Floor measurement failed (${f.reason}); removable part is estimated.`);
   } else {
@@ -95,14 +127,15 @@ async function context(cwd = process.cwd(), options = {}) {
     measured = staticEstimate({ cwd, home });
   }
 
-  const { sources, floor: floorTotal, removable } = buildReport({ measured, floor });
+  const { sources, categories, excluded, floor: floorTotal, removable } = buildReport({ measured, floor });
   const limit = readLimit(cwd);
   const recommendedProfile = removable > limit ? 'blueprint' : 'full';
 
   const known = knownSources(cwd, home);
   for (const name of listProfiles({ cwd, home })) {
-    const profile = loadProfile(name, { cwd, home });
-    if (profile) warnings.push(...validateProfile(profile, known));
+    const profile = loadProfile(name, { cwd, home, warnings });
+    // Perfis embutidos citam plugins que talvez não estejam instalados: só validamos os do usuário/projeto.
+    if (profile && profile !== BUILTIN_PROFILES[name]) warnings.push(...validateProfile(profile, known));
   }
 
   const report = {
@@ -113,25 +146,31 @@ async function context(cwd = process.cwd(), options = {}) {
     removable,
     limit,
     sources,
+    categories,
+    excluded,
     recommendedProfile,
     warnings,
   };
 
-  const cacheFile = path.join(cwd, '.claude', 'vetor', 'cache', 'context.json');
-  fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-  fs.writeFileSync(
-    cacheFile,
-    JSON.stringify(
-      {
-        ...report,
-        configHash: configHash(cwd, home),
-        claudeVersion: claudeVersion({ cwd, spawn, env }),
-        measuredAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    ),
-  );
+  try {
+    const cacheFile = path.join(cwd, '.claude', 'vetor', 'cache', 'context.json');
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    fs.writeFileSync(
+      cacheFile,
+      JSON.stringify(
+        {
+          ...report,
+          configHash: configHash(cwd, home),
+          claudeVersion: claudeVersion({ cwd, spawn, env }),
+          measuredAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      ),
+    );
+  } catch (err) {
+    warnings.push(`Could not write the context cache: ${err.message}`);
+  }
 
   if (options.json) {
     log(JSON.stringify(report, null, 2));
@@ -144,8 +183,15 @@ async function context(cwd = process.cwd(), options = {}) {
       : 'Measured with claude -p "/context" (no token cost)',
   );
   log('');
-  log(`${'Source'.padEnd(28)} ${'Tokens'.padStart(8)} ${'Removable'.padStart(10)}`);
-  for (const s of sources) log(`${s.name.padEnd(28)} ${String(s.tokens).padStart(8)} ${String(s.removable).padStart(10)}`);
+  const row = (kind, name, tokens, removable) =>
+    `${kind.padEnd(10)} ${name.padEnd(30)} ${String(tokens).padStart(8)} ${String(removable).padStart(10)}`;
+  log(row('Kind', 'Source', 'Tokens', 'Removable'));
+  for (const s of sources) log(row(s.kind, s.name, s.tokens, s.removable));
+  for (const c of categories) log(row('other', c.name, c.tokens, c.removable));
+  if (excluded.length > 0) {
+    log('');
+    log(`Not removable sources: ${excluded.map((c) => `${c.name} ${c.tokens}`).join(', ')}`);
+  }
   log('');
   log(`Total: ${report.total} tokens`);
   log(`Removable: ${report.removable} tokens${floorTotal === null ? ' (estimate)' : ` (floor ${floorTotal})`}`);

@@ -146,3 +146,84 @@ test('context cai para estimativa estatica e avisa no cabecalho', async () => {
   assert.match(text, /deferred tool names/);
   assert.match(text, /Recommended profile/);
 });
+
+test('parseTokens nao troca "1,234" por 1.234', () => {
+  assert.equal(parseTokens('1,234'), 1234);
+  assert.equal(parseTokens('1,5k'), 1500);
+});
+
+test('profileSettings desliga plugins instalados fora do perfil (inclui @synced)', () => {
+  const installed = ['vetor@vetor', 'other@m', 'slack@synced'];
+  const s = profileSettings(BUILTIN_PROFILES.blueprint, { installed });
+  assert.deepEqual(s.enabledPlugins, { 'other@m': false, 'slack@synced': false });
+  assert.equal(profileSettings(BUILTIN_PROFILES.full, { installed }).enabledPlugins, undefined);
+});
+
+test('runProbe com perfil grava enabledPlugins no settings temporario sem tocar configs do usuario', () => {
+  const home = tmp();
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const userSettings = path.join(home, '.claude', 'settings.json');
+  fs.writeFileSync(userSettings, JSON.stringify({ enabledPlugins: { 'vetor@vetor': true, 'x@m': true } }));
+  const before = fs.readFileSync(userSettings, 'utf8');
+  let written;
+  const spawn = (cmd, args) => {
+    written = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+    return { status: 0, stdout: JSON.stringify(fixture), stderr: '' };
+  };
+  runProbe({ cwd: tmp(), home, spawn, env: {}, profile: BUILTIN_PROFILES.blueprint });
+  assert.deepEqual(written.enabledPlugins, { 'x@m': false });
+  assert.equal(fs.readFileSync(userSettings, 'utf8'), before);
+});
+
+test('context mostra tabela por fonte, separa Messages e calcula removivel por fonte', async () => {
+  const cwd = tmp();
+  const floor = {
+    ...fixture,
+    result: fixture.result
+      .replace('16.8k / 200k', '12k / 200k')
+      .replace('| mcp__claude_ai_Slack__send | claude.ai Slack | 0.4k |\n', ''),
+  };
+  const spawn = (cmd, args) => {
+    if (args.includes('--version')) return { status: 0, stdout: '2.1.0\n', stderr: '' };
+    return { status: 0, stdout: JSON.stringify(args.includes('--settings') ? floor : fixture), stderr: '' };
+  };
+  const out = [];
+  await context(cwd, { json: true, spawn, home: tmp(), env: {}, log: (s) => out.push(s) });
+  const data = JSON.parse(out.join('\n'));
+  const by = Object.fromEntries(data.sources.map((s) => [`${s.kind}:${s.name}`, s]));
+  assert.equal(by['connector:claude.ai Slack'].tokens, 400);
+  assert.equal(by['connector:claude.ai Slack'].removable, 400);
+  assert.equal(by['plugin:plugin:vetor:context7'].tokens, 300);
+  assert.equal(by['plugin:plugin:vetor:context7'].removable, 0);
+  assert.equal(by['plugin:skills: Plugin'].tokens, 220);
+  assert.equal(by['skill:skills: User'].tokens, 50);
+  assert.equal(by['memory:Memory files'].tokens, 1200);
+  assert.ok(!data.sources.some((s) => /messages|autocompact/i.test(s.name)));
+  assert.ok(data.excluded.some((c) => /messages/i.test(c.name)));
+  const text = [];
+  await context(cwd, { spawn, home: tmp(), env: {}, log: (s) => text.push(s) });
+  assert.match(text.join('\n'), /connector\s+claude\.ai Slack/);
+});
+
+test('perfis embutidos nao geram aviso de plugin ausente; perfil de usuario gera', async () => {
+  const cwd = tmp();
+  fs.mkdirSync(path.join(cwd, '.claude/vetor/profiles'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, '.claude/vetor/profiles/mine.json'), JSON.stringify({ plugins: ['ghost@m'] }));
+  fs.writeFileSync(path.join(cwd, '.claude/vetor/profiles/broken.json'), '{nope');
+  const spawn = () => ({ status: 0, stdout: JSON.stringify(fixture), stderr: '' });
+  const out = [];
+  const data = await context(cwd, { json: true, spawn, home: tmp(), env: {}, log: (s) => out.push(s) });
+  const w = data.warnings.join('\n');
+  assert.doesNotMatch(w, /vetor@vetor|context7@|chrome-devtools-mcp@/);
+  assert.match(w, /ghost@m/);
+  assert.match(w, /broken/);
+});
+
+test('falha ao gravar o cache nao derruba o comando', async () => {
+  const cwd = tmp();
+  fs.writeFileSync(path.join(cwd, '.claude'), 'arquivo, nao diretorio');
+  const spawn = () => ({ status: 0, stdout: JSON.stringify(fixture), stderr: '' });
+  const out = [];
+  const data = await context(cwd, { json: true, spawn, home: tmp(), env: {}, log: (s) => out.push(s) });
+  assert.match(data.warnings.join(' '), /cache/i);
+});

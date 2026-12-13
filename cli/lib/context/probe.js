@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { parseContextResult } = require('./parse.js');
-const { profileSettings } = require('./profiles.js');
+const { profileSettings, installedPlugins, profileMcpServers } = require('./profiles.js');
 
 function defaultSpawn(cmd, args, opts) {
   return spawnSync(cmd, args, { encoding: 'utf8', timeout: 30000, ...opts });
@@ -27,7 +27,7 @@ function claudeVersion({ cwd, spawn = defaultSpawn, env = process.env }) {
  * temporários (apagados ao final) com `--strict-mcp-config`; nenhum arquivo de configuração
  * do usuário ou do projeto é tocado.
  */
-function runProbe({ cwd, profile, spawn = defaultSpawn, env = process.env }) {
+function runProbe({ cwd, profile, home = os.homedir(), spawn = defaultSpawn, env = process.env }) {
   let tmpDir;
   const args = [];
   try {
@@ -35,8 +35,8 @@ function runProbe({ cwd, profile, spawn = defaultSpawn, env = process.env }) {
       tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetor-probe-'));
       const settings = path.join(tmpDir, 'settings.json');
       const mcp = path.join(tmpDir, 'mcp.json');
-      fs.writeFileSync(settings, JSON.stringify(profileSettings(profile)));
-      fs.writeFileSync(mcp, JSON.stringify({ mcpServers: {} }));
+      fs.writeFileSync(settings, JSON.stringify(profileSettings(profile, { installed: installedPlugins({ home }) })));
+      fs.writeFileSync(mcp, JSON.stringify({ mcpServers: profileMcpServers(profile, { cwd, home }) ?? {} }));
       args.push('--settings', settings, '--strict-mcp-config', '--mcp-config', mcp);
     }
     args.push('-p', '/context', '--output-format', 'json');

@@ -46,7 +46,7 @@ function profileDirs({ cwd, home }) {
 }
 
 /** Projeto > usuário > embutido. */
-function loadProfile(name, { cwd, home }) {
+function loadProfile(name, { cwd, home, warnings }) {
   if (!/^[\w.-]+$/.test(name)) return null;
   for (const dir of profileDirs({ cwd, home })) {
     const file = path.join(dir, `${name}.json`);
@@ -54,7 +54,8 @@ function loadProfile(name, { cwd, home }) {
     try {
       return { name, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
     } catch {
-      return null;
+      if (warnings) warnings.push(`Profile "${name}": invalid JSON in ${file}; ignoring it`);
+      continue;
     }
   }
   return Object.hasOwn(BUILTIN_PROFILES, name) ? BUILTIN_PROFILES[name] : null;
@@ -69,9 +70,40 @@ function listProfiles({ cwd, home }) {
   return [...names].sort();
 }
 
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Plugins instalados/habilitados (somente leitura): `enabledPlugins` do usuário + installed_plugins.json. */
+function installedPlugins({ home }) {
+  const names = new Set([
+    ...Object.keys(readJson(path.join(home, '.claude', 'settings.json')).enabledPlugins ?? {}),
+    ...Object.keys(readJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json')).plugins ?? {}),
+  ]);
+  return [...names];
+}
+
+/** Definições de servidores MCP (.mcp.json do projeto, ~/.claude.json) mantidos pelo perfil. */
+function profileMcpServers(profile, { cwd, home }) {
+  if (!Array.isArray(profile.mcpServers)) return null;
+  const defs = {
+    ...(readJson(path.join(home, '.claude.json')).mcpServers ?? {}),
+    ...(readJson(path.join(cwd, '.mcp.json')).mcpServers ?? {}),
+  };
+  return Object.fromEntries(profile.mcpServers.filter((n) => Object.hasOwn(defs, n)).map((n) => [n, defs[n]]));
+}
+
 /** Settings do processo lançado (`--settings`); `full` não desliga nada. */
-function profileSettings(profile) {
+function profileSettings(profile, { installed = [] } = {}) {
   const s = {};
+  if (Array.isArray(profile.plugins)) {
+    const off = installed.filter((p) => !profile.plugins.includes(p));
+    if (off.length > 0) s.enabledPlugins = Object.fromEntries(off.map((p) => [p, false]));
+  }
   if (profile.claudeAiConnectors === false) s.disableClaudeAiConnectors = true;
   if (profile.claudeAiSyncedSkills === false) s.syncClaudeAiSkills = false;
   if (profile.claudeAiSyncedPlugins === false) s.syncClaudeAiPlugins = false;
@@ -94,4 +126,4 @@ function validateProfile(profile, { servers = [], plugins = [] }) {
   return warnings;
 }
 
-module.exports = { BUILTIN_PROFILES, loadProfile, listProfiles, profileSettings, validateProfile };
+module.exports = { BUILTIN_PROFILES, loadProfile, listProfiles, profileSettings, validateProfile, installedPlugins, profileMcpServers };
