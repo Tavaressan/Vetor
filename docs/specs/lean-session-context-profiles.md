@@ -261,6 +261,14 @@ Answered on 2026-12-12 (see Context and DEC-03 to DEC-05):
 - Default limit: 3,000 removable tokens.
 - `enabledMcpServers`/`disabledMcpServers`: per-project lists in `~/.claude.json`, outside the launcher's reach.
 
+Validated against the real `claude` 2.1.341 on 2026-12-13 (issue #745):
+
+- The `/context` table format parses as expected. Real differences handled by the parser: token cells can carry a `~` prefix (`~80`), skill sources read `Plugin (<name>)`, MCP server names use underscores (`claude_ai_<Name>`, `plugin_<plugin>_<server>`) and categories include `(deferred)` variants that are not part of the `**Tokens:**` total. A recorded, anonymized output is the test fixture `cli/test/fixtures/context-result-real.json`.
+- The 3,000 token limit is a default, not a measured constant: a real session with ten connectors measured 16.8k total, of which the deferred connector tools are listed separately. It stays configurable through `contextBudget.warnAboveRemovableTokens`.
+- The `dev` profile plugin ids (`context7@claude-plugins-official`, `chrome-devtools-mcp@claude-plugins-official`) are defaults tied to the marketplace name: on the measuring machine the Chrome DevTools plugin is installed as `chrome-devtools-mcp@chrome-devtools-plugins`. Override the profile with `.claude/vetor/profiles/dev.json` (project) or `~/.config/vetor/profiles/dev.json` (user) when the marketplace differs.
+- `installedPlugins` also reads `enabledPlugins` from the project's `.claude/settings.json` and `.claude/settings.local.json` (read-only), so the `blueprint` floor turns them off.
+- The `.claude/vetor/cache/context.json` cache is reused only while `configHash` and the Claude Code version are unchanged; otherwise `vetor context` measures again.
+
 Still open:
 
 - ⚠️ ABERTO: how much the list of deferred tool names in the first message weighs, which `/context` without history does not show. Measure in a real session with and without connectors.

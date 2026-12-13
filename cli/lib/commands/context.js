@@ -61,7 +61,7 @@ const EXCLUDED = /^(messages|autocompact buffer)/i;
 function sourceRows(m) {
   const rows = [];
   for (const [name, tokens] of Object.entries(m.mcpByServer ?? {})) {
-    const kind = /^claude\.ai/i.test(name) ? 'connector' : /^plugin:/i.test(name) ? 'plugin' : 'mcp';
+    const kind = /^claude[._ ]ai/i.test(name) ? 'connector' : /^plugin[:_]/i.test(name) ? 'plugin' : 'mcp';
     rows.push({ kind, name, tokens });
   }
   for (const [name, tokens] of Object.entries(m.skillsByOrigin ?? {})) {
@@ -115,19 +115,31 @@ async function context(cwd = process.cwd(), options = {}) {
   const log = options.log ?? ((s) => console.info(s));
   const warnings = [DEFERRED_WARNING];
 
-  let measured = runProbe({ cwd, home, spawn, env });
+  const cacheFile = path.join(cwd, '.claude', 'vetor', 'cache', 'context.json');
+  const hash = configHash(cwd, home);
+  const version = claudeVersion({ cwd, spawn, env });
+  // Medição real em cache só vale com o mesmo configHash e a mesma versão do Claude Code.
+  const cached = readJson(cacheFile);
+  const hit = cached.static === false && version !== null && cached.configHash === hash && cached.claudeVersion === version;
+
+  let measured = { static: false, total: 0 };
   let floor = null;
   let fallbackReason = null;
-  if (measured.ok) {
-    const f = runProbe({ cwd, home, spawn, env, profile: BUILTIN_PROFILES.blueprint });
-    if (f.ok) floor = f;
-    else warnings.push(`Floor measurement failed (${f.reason}); removable part is estimated.`);
-  } else {
-    fallbackReason = measured.reason;
-    measured = staticEstimate({ cwd, home });
+  if (!hit) {
+    measured = runProbe({ cwd, home, spawn, env });
+    if (measured.ok) {
+      const f = runProbe({ cwd, home, spawn, env, profile: BUILTIN_PROFILES.blueprint });
+      if (f.ok) floor = f;
+      else warnings.push(`Floor measurement failed (${f.reason}); removable part is estimated.`);
+    } else {
+      fallbackReason = measured.reason;
+      measured = staticEstimate({ cwd, home });
+    }
   }
 
-  const { sources, categories, excluded, floor: floorTotal, removable } = buildReport({ measured, floor });
+  const built = hit ? cached : buildReport({ measured, floor });
+  const { sources, categories, excluded, floor: floorTotal, removable } = built;
+  if (hit) measured = { static: false, total: cached.total };
   const limit = readLimit(cwd);
   const recommendedProfile = removable > limit ? 'blueprint' : 'full';
 
@@ -153,21 +165,17 @@ async function context(cwd = process.cwd(), options = {}) {
   };
 
   try {
-    const cacheFile = path.join(cwd, '.claude', 'vetor', 'cache', 'context.json');
-    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-    fs.writeFileSync(
-      cacheFile,
-      JSON.stringify(
-        {
-          ...report,
-          configHash: configHash(cwd, home),
-          claudeVersion: claudeVersion({ cwd, spawn, env }),
-          measuredAt: new Date().toISOString(),
-        },
-        null,
-        2,
-      ),
-    );
+    if (!hit) {
+      fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+      fs.writeFileSync(
+        cacheFile,
+        JSON.stringify(
+          { ...report, configHash: hash, claudeVersion: version, measuredAt: new Date().toISOString() },
+          null,
+          2,
+        ),
+      );
+    }
   } catch (err) {
     warnings.push(`Could not write the context cache: ${err.message}`);
   }

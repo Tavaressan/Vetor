@@ -35,7 +35,7 @@ function runProbe({ cwd, profile, home = os.homedir(), spawn = defaultSpawn, env
       tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vetor-probe-'));
       const settings = path.join(tmpDir, 'settings.json');
       const mcp = path.join(tmpDir, 'mcp.json');
-      fs.writeFileSync(settings, JSON.stringify(profileSettings(profile, { installed: installedPlugins({ home }) })));
+      fs.writeFileSync(settings, JSON.stringify(profileSettings(profile, { installed: installedPlugins({ home, cwd }) })));
       fs.writeFileSync(mcp, JSON.stringify({ mcpServers: profileMcpServers(profile, { cwd, home }) ?? {} }));
       args.push('--settings', settings, '--strict-mcp-config', '--mcp-config', mcp);
     }
