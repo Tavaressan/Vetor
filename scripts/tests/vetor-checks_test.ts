@@ -1254,3 +1254,53 @@ Deno.test("decisions: bloco malformado é ignorado com aviso", async () => {
     assertStringIncludes(r.stderr, "AVISO");
   }
 });
+
+Deno.test("decisions: decisão real que começa com 'Seguiu' não é descartada como genérica", async () => {
+  const linha = "- Seguiu o padrão do parser da spec — consistência";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${linha}\n`);
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, `${linha}\n`);
+});
+
+Deno.test("decisions: genéricos none/nenhum/n/a/nada/followed the spec seguem descartados", async () => {
+  for (
+    const l of [
+      "- none",
+      "- Nenhuma",
+      "- n/a",
+      "- nada",
+      "- Followed the spec — as asked",
+      "- Seguiu a issue — pedido",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, "", l);
+  }
+});
+
+Deno.test("decisions: bloco misto (genérica + real) é copiado", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n",
+  );
+  assertEquals(r.stdout, "- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n");
+});
+
+Deno.test("decisions: linha de continuação encerra com AVISO e ignora o bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Dep jsr:foo — parser\n  continuação do motivo\nTested: a pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "");
+  assertStringIncludes(r.stderr, "AVISO");
+});
+
+Deno.test("decisions: injeção (closes, @menção, marcador) sai neutralizada", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- X — closes #99\n- Y — cc @fulano\n- Z <!-- vetor:pr --> — motivo\n",
+  );
+  assertEquals(r.code, 0);
+  assertStringIncludes(r.stdout, "`closes #99`");
+  assertStringIncludes(r.stdout, "`@fulano`");
+  assertEquals(r.stdout.includes("<!--"), false);
+  assertEquals(r.stdout.includes("-->"), false);
+});
