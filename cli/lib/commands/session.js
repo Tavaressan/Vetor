@@ -44,15 +44,20 @@ function findClaude(env, platform = process.platform) {
 }
 
 /**
- * Versão mínima do Claude Code que reconhece cada setting gerada (entrada: [major, minor, patch]).
- * Só entram versões confirmadas na documentação/changelog oficial, citando a fonte ao lado da entrada.
- * Sem confirmação, a setting fica fora: o changelog oficial
- * (https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) só cita `disableClaudeAiConnectors`
- * em correções (2.1.273 em diante) e `enabledPlugins` em 2.1.45 e depois, nunca a versão que os introduziu.
- * A tabela fica vazia até haver fonte; o mecanismo e os testes usam uma tabela injetada
- * (`options.settingMinVersion`).
+ * Versão mínima do Claude Code que reconhece cada setting gerada ([major, minor, patch]).
+ * Confirmadas inspecionando os pacotes npm publicados de `@anthropic-ai/claude-code` (o CHANGELOG
+ * oficial não registra a introdução de nenhuma das duas):
+ * - `disableClaudeAiConnectors`: a string aparece no binário nativo (`@anthropic-ai/claude-code-linux-x64`)
+ *   a partir da 2.1.182 e não existe na 2.1.181.
+ * - `enabledPlugins`: o CHANGELOG registra o lançamento do sistema de plugins na 2.0.12. A chave existe
+ *   em pacotes anteriores (desde 1.0.81, em outro formato), mas só a partir daí o formato
+ *   `plugin@marketplace` -> boolean gerado aqui faz efeito.
+ * `options.settingMinVersion` injeta outra tabela nos testes.
  */
-const SETTING_MIN_VERSION = {};
+const SETTING_MIN_VERSION = {
+  disableClaudeAiConnectors: [2, 1, 182],
+  enabledPlugins: [2, 0, 12],
+};
 const SETTING_CONSEQUENCE = {
   disableClaudeAiConnectors: 'claude.ai connectors may stay on, so the session will carry more context than requested',
   enabledPlugins: 'plugins outside the profile may stay on, so the session will carry more context than requested',

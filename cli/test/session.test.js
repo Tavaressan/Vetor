@@ -436,14 +436,15 @@ test('disableClaudeAiConnectors coberto pela env ENABLE_CLAUDEAI_MCP_SERVERS=fal
   assert.doesNotMatch(c.err.join('\n'), /disableClaudeAiConnectors/);
 });
 
-test('tabela padrão sem versões confirmadas: nenhum aviso de setting', async () => {
+test('tabela padrão: versão anterior ao sistema de plugins avisa sobre enabledPlugins e a sessão segue', async () => {
   const sb = sandbox();
   const c = capture();
-  await session(sb.cwd, {
-    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '0.0.1',
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '2.0.11',
     spawn: () => fakeChild(),
   });
-  assert.doesNotMatch(c.err.join('\n'), /does not recognize/);
+  assert.equal(r.ok, true);
+  assert.match(c.err.join('\n'), /enabledPlugins/);
 });
 
 test('Windows --dry-run: claude.cmd vira aviso e a prévia segue', async () => {
