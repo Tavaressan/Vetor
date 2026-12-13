@@ -205,6 +205,19 @@ Deno.test("prepare: sucesso grava PR_STAGED, preship.json, push e PR draft com C
   }
 });
 
+Deno.test("prepare: o corpo do PR termina com o marcador <!-- vetor:pr --> (issue #709)", async () => {
+  const f = await setup();
+  try {
+    const r = await run(f, `prepare "${f.worktree}" 543 ${touchCmd(f)}`);
+    assertEquals(r.code, 0, r.stderr);
+    const body = await Deno.readTextFile(f.bodyCopy);
+    assertEquals(body.trimEnd().split("\n").at(-1), "<!-- vetor:pr -->");
+    assertEquals(body.split("<!-- vetor:pr -->").length, 2, "exatamente um marcador");
+  } finally {
+    await cleanup(f);
+  }
+});
+
 Deno.test("prepare: várias issues geram uma linha Closes por issue; vários commits usam o assunto do mais antigo", async () => {
   const f = await setup();
   try {

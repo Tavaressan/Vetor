@@ -61,6 +61,9 @@ integralmente.
   A seção "Aprendizados da sessão" cobre a memória cruzada entre workers (ver abaixo).
 - `$CLAUDE_PLUGIN_ROOT/skills/shared/references/frontend-design-enforcement.md` — se a issue tratar
   de UI/design de frontend, invoque a skill `frontend-design` antes de implementar.
+- `$CLAUDE_PLUGIN_ROOT/skills/shared/references/placeholder-marker.md` — todo placeholder intencional
+  (issue de esqueleto) leva `VETOR-PLACEHOLDER(#N)`; ao refinar a issue `N`, remova o próprio marcador.
+  O `ship --prepare` rejeita marcadores malformados, órfãos ou da issue que o PR fecha.
 
 ## O que fazer
 
