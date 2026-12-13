@@ -178,3 +178,55 @@ Deno.test("guardian-audit CLI: exit 1 com achados e Markdown no --format md", as
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test("guardian-audit: placeholders órfãos citam arquivo, linha, issue e estado, com 1 consulta por issue", async () => {
+  const root = await fixtureRepo();
+  try {
+    await Deno.writeTextFile(
+      `${root}/a.ts`,
+      "x\n// VETOR-PLACEHOLDER(#1) aberta\n// VETOR-PLACEHOLDER(#2) fechada\n// VETOR-PLACEHOLDER(#2) de novo\n",
+    );
+    await Deno.writeTextFile(
+      `${root}/b.md`,
+      "VETOR-PLACEHOLDER(#3) nao planejada\nVETOR-PLACEHOLDER(#4) some\n",
+    );
+    await git(["add", "a.ts", "b.md"], root);
+    await git(["commit", "-q", "-m", "ph"], root);
+    const queried: string[] = [];
+    const states: Record<string, string> = {
+      "1": '{"state":"OPEN","stateReason":""}',
+      "2": '{"state":"CLOSED","stateReason":"COMPLETED"}',
+      "3": '{"state":"CLOSED","stateReason":"NOT_PLANNED"}',
+    };
+    const exec: Exec = (command, args, cwd) => {
+      if (command === "gh" && args[0] === "auth") return Promise.resolve({ code: 0, stdout: "" });
+      if (command === "gh" && args[0] === "issue") {
+        queried.push(args[2]);
+        const s = states[args[2]];
+        return Promise.resolve(s ? { code: 0, stdout: s } : { code: 1, stdout: "" });
+      }
+      return execWith({})(command, args, cwd);
+    };
+    const r = byId(await runAudit(root, exec), "orphan-placeholders");
+    assertEquals(r.status, "finding");
+    assertEquals(queried.sort(), ["1", "2", "3", "4"]);
+    const msgs = r.findings.map((f) => `${f.path}|${f.message}`).sort();
+    assertEquals(msgs.length, 4);
+    assert(msgs.some((m) => m.includes("a.ts:3") && m.includes("#2") && m.includes("closed")));
+    assert(msgs.some((m) => m.includes("b.md:1") && m.includes("#3") && m.includes("not planned")));
+    assert(msgs.some((m) => m.includes("b.md:2") && m.includes("#4") && m.includes("nonexistent")));
+    assert(!msgs.some((m) => m.includes("#1")));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("guardian-audit: placeholders sem gh autenticado ficam skipped", async () => {
+  const root = await fixtureRepo();
+  try {
+    const r = byId(await runAudit(root, execWith({})), "orphan-placeholders");
+    assertEquals(r.status, "skipped");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

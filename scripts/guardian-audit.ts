@@ -307,6 +307,62 @@ async function checkDependabot(root: string, exec: Exec): Promise<CheckResult> {
   return result("dependabot", name, findings, `${prs.length} PRs abertos`);
 }
 
+const PLACEHOLDER_EXCLUDES = [
+  ":!scripts/vetor-checks.sh",
+  ":!scripts/guardian-audit.ts",
+  ":!scripts/tests/vetor-checks_test.ts",
+  ":!scripts/tests/guardian-audit_test.ts",
+  ":!docs/specs/skeleton-first-tracked-placeholders.md",
+  ":!docs/specs/module-interface-contract.md",
+  ":!skills/shared/references/placeholder-marker.md",
+  ":!agents/issue-worker.md",
+];
+
+/** Marcadores `VETOR-PLACEHOLDER(#N)` (#713, RF-04) de issue fechada ou inexistente; 1 consulta gh por issue. */
+async function checkOrphanPlaceholders(root: string, exec: Exec): Promise<CheckResult> {
+  const id = "orphan-placeholders";
+  const name = "Placeholders órfãos (VETOR-PLACEHOLDER)";
+  const auth = await exec("gh", ["auth", "status"], root);
+  if (auth.code !== 0) return skipped(id, name, "gh indisponível ou não autenticado");
+  const grep = await exec("git", [
+    "grep",
+    "-nIE",
+    "VETOR-PLACEHOLDER\\(#[0-9]+\\)",
+    "--",
+    ".",
+    ...PLACEHOLDER_EXCLUDES,
+  ], root);
+  const hits: Array<{ path: string; line: string; issue: string }> = [];
+  for (const entry of lines(grep.stdout)) {
+    const m = entry.match(/^(.*?):(\d+):(.*)$/);
+    if (!m) continue;
+    for (const marker of m[3].matchAll(/VETOR-PLACEHOLDER\(#(\d+)\)/g)) {
+      hits.push({ path: m[1], line: m[2], issue: marker[1] });
+    }
+  }
+  const states = new Map<string, string>();
+  for (const issue of new Set(hits.map((h) => h.issue))) {
+    const out = await exec("gh", ["issue", "view", issue, "--json", "state,stateReason"], root);
+    let state = "nonexistent";
+    if (out.code === 0) {
+      const data = JSON.parse(out.stdout || "{}") as { state?: string; stateReason?: string };
+      state = data.state === "OPEN"
+        ? "open"
+        : data.stateReason === "NOT_PLANNED"
+        ? "closed (not planned)"
+        : "closed";
+    }
+    states.set(issue, state);
+  }
+  const findings = hits
+    .filter((h) => states.get(h.issue) !== "open")
+    .map((h) => ({
+      message: `${h.path}:${h.line} marcador da issue #${h.issue} (${states.get(h.issue)})`,
+      path: h.path,
+    }));
+  return result(id, name, findings, `${hits.length} marcadores, ${states.size} issues`);
+}
+
 async function checkDocker(root: string, exec: Exec): Promise<CheckResult> {
   const name = "Containers Docker do projeto";
   const project = (root.split("/").pop() ?? "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -412,6 +468,11 @@ export async function runAudit(
     await safely("worktree-audit", "Auditoria de worktrees", () => checkWorktreeAudit(root, exec)),
     await safely("orphan-status", "Status files órfãos", () => checkOrphanStatus(root, exec)),
     await safely("dependabot", "Dependabot", () => checkDependabot(root, exec)),
+    await safely(
+      "orphan-placeholders",
+      "Placeholders órfãos (VETOR-PLACEHOLDER)",
+      () => checkOrphanPlaceholders(root, exec),
+    ),
     await safely("docker", "Containers Docker", () => checkDocker(root, exec)),
     await safely(
       "architectural-risk",
