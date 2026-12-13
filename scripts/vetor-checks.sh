@@ -220,6 +220,7 @@ _vc_prepare() {
       echo; echo "## Issue relacionada"
       for n in "${issues[@]}"; do echo "Closes #$n"; done
       echo; echo "🤖 Desenvolvido com [Claude Code](https://claude.ai/code)"
+      echo "<!-- vetor:pr -->"
     } >"$body_file"
     pr_url=$(gh pr create --title "$title" --body-file "$body_file" --draft --base "$default" 2>&1) \
       || { echo "FALHA(pr): gh pr create falhou: $pr_url" >&2; rm -f "$body_file"; return 5; }
