@@ -408,3 +408,92 @@ test('router: -- só vale para comandos com passthrough (install -- x continua f
   assert.ok(failed);
   assert.match(c.join('\n'), /Opção desconhecida: --/);
 });
+
+test('versão do Claude que não reconhece a setting: avisa qual e a consequência, e a sessão segue', async () => {
+  const sb = sandbox();
+  const c = capture();
+  const calls = [];
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '0.2.5 (Claude Code)',
+    settingMinVersion: { enabledPlugins: [1, 0, 0] },
+    spawn: (cmd, args) => (calls.push(cmd), fakeChild()),
+  });
+  const err = c.err.join('\n');
+  assert.match(err, /does not recognize the setting "enabledPlugins"/);
+  assert.match(err, /more context than requested/);
+  assert.equal(calls.length, 1);
+  assert.equal(r.ok, true);
+});
+
+test('disableClaudeAiConnectors coberto pela env ENABLE_CLAUDEAI_MCP_SERVERS=false: sem falso positivo', async () => {
+  const sb = sandbox();
+  const c = capture();
+  await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '0.2.5',
+    settingMinVersion: { disableClaudeAiConnectors: [2, 0, 0] },
+    spawn: () => fakeChild(),
+  });
+  assert.doesNotMatch(c.err.join('\n'), /disableClaudeAiConnectors/);
+});
+
+test('tabela padrão: versão anterior ao sistema de plugins avisa sobre enabledPlugins e a sessão segue', async () => {
+  const sb = sandbox();
+  const c = capture();
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '2.0.11',
+    spawn: () => fakeChild(),
+  });
+  assert.equal(r.ok, true);
+  assert.match(c.err.join('\n'), /enabledPlugins/);
+});
+
+test('Windows --dry-run: claude.cmd vira aviso e a prévia segue', async () => {
+  const sb = sandbox({ withClaude: false });
+  fs.writeFileSync(path.join(sb.bin, 'claude.cmd'), '@echo off\n', { mode: 0o755 });
+  const c = capture();
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', dryRun: true, home: sb.home, env: sb.env, log: c.log, platform: 'win32', claudeVersion: null,
+  });
+  assert.equal(r.ok, true);
+  assert.match(c.err.join('\n'), /\.cmd\/\.bat.*EINVAL/);
+});
+
+test('versão recente ou desconhecida: nenhum aviso de setting', async () => {
+  for (const claudeVersion of ['99.0.0', null]) {
+    const sb = sandbox();
+    const c = capture();
+    await session(sb.cwd, {
+      profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion,
+      spawn: () => fakeChild(),
+    });
+    assert.doesNotMatch(c.err.join('\n'), /does not recognize/);
+  }
+});
+
+test('Windows: claude.cmd no PATH falha com mensagem clara e sem spawn', async () => {
+  const sb = sandbox({ withClaude: false });
+  fs.writeFileSync(path.join(sb.bin, 'claude.cmd'), '@echo off\n', { mode: 0o755 });
+  const c = capture();
+  const prev = process.exitCode;
+  let spawned = 0;
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, platform: 'win32', claudeVersion: null,
+    spawn: () => (spawned++, fakeChild()),
+  });
+  process.exitCode = prev;
+  assert.equal(r.exitCode, 1);
+  assert.equal(spawned, 0);
+  assert.match(c.err.join('\n'), /\.cmd\/\.bat.*EINVAL.*claude\.exe/);
+});
+
+test('Linux/macOS: claude.cmd continua ignorado e o claude comum roda', async () => {
+  const sb = sandbox();
+  fs.writeFileSync(path.join(sb.bin, 'claude.cmd'), '', { mode: 0o755 });
+  const c = capture();
+  const calls = [];
+  await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, platform: 'linux', claudeVersion: null,
+    spawn: (cmd) => (calls.push(cmd), fakeChild()),
+  });
+  assert.deepEqual(calls, [sb.claude]);
+});

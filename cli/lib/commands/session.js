@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn: nodeSpawn } = require('node:child_process');
+const { spawn: nodeSpawn, spawnSync } = require('node:child_process');
 
 const {
   loadProfile,
@@ -25,8 +25,8 @@ function readJson(file) {
 }
 
 /** Primeiro `claude` executável no PATH (respeita wrappers do sistema). */
-function findClaude(env) {
-  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+function findClaude(env, platform = process.platform) {
+  const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
   for (const dir of String(env.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
@@ -41,6 +41,58 @@ function findClaude(env) {
     }
   }
   return null;
+}
+
+/**
+ * Versão mínima do Claude Code que reconhece cada setting gerada ([major, minor, patch]).
+ * Confirmadas inspecionando os pacotes npm publicados de `@anthropic-ai/claude-code` (o CHANGELOG
+ * oficial não registra a introdução de nenhuma das duas):
+ * - `disableClaudeAiConnectors`: a string aparece no binário nativo (`@anthropic-ai/claude-code-linux-x64`)
+ *   a partir da 2.1.182 e não existe na 2.1.181.
+ * - `enabledPlugins`: o CHANGELOG registra o lançamento do sistema de plugins na 2.0.12. A chave existe
+ *   em pacotes anteriores (desde 1.0.81, em outro formato), mas só a partir daí o formato
+ *   `plugin@marketplace` -> boolean gerado aqui faz efeito.
+ * `options.settingMinVersion` injeta outra tabela nos testes.
+ */
+const SETTING_MIN_VERSION = {
+  disableClaudeAiConnectors: [2, 1, 182],
+  enabledPlugins: [2, 0, 12],
+};
+const SETTING_CONSEQUENCE = {
+  disableClaudeAiConnectors: 'claude.ai connectors may stay on, so the session will carry more context than requested',
+  enabledPlugins: 'plugins outside the profile may stay on, so the session will carry more context than requested',
+};
+
+function parseVersion(text) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(text ?? ''));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function olderThan(a, b) {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
+
+/** Versão do claude via `claude --version`; null se não der para descobrir (nunca bloqueia). */
+function detectClaudeVersion(claude, env) {
+  try {
+    const r = spawnSync(claude, ['--version'], { env, encoding: 'utf8', timeout: 5000 });
+    return parseVersion(r.stdout);
+  } catch {
+    return null;
+  }
+}
+
+/** Avisos das settings geradas que a versão instalada não reconhece. */
+function unrecognizedSettingWarnings(settingsObj, version, table = SETTING_MIN_VERSION, covered = []) {
+  const v = Array.isArray(version) ? version : parseVersion(version);
+  if (!v) return [];
+  return Object.keys(table)
+    .filter((k) => k in settingsObj && !covered.includes(k) && olderThan(v, table[k]))
+    .map(
+      (k) =>
+        `Claude Code ${v.join('.')} does not recognize the setting "${k}" (needs ${table[k].join('.')}+); ${SETTING_CONSEQUENCE[k]}. Continuing anyway`,
+    );
 }
 
 /** Instalações do plugin (`<nome>@<marketplace>`), da mais recente para a mais antiga. */
@@ -146,11 +198,24 @@ async function session(cwd = process.cwd(), options = {}) {
     return { ok: false, exitCode: EXIT_USAGE };
   }
 
-  const claude = findClaude(env);
+  const platform = options.platform ?? process.platform;
+  const claude = findClaude(env, platform);
   if (!claude && !options.dryRun) {
     log(`claude not found on PATH. ${INSTALL_HINT}`, 'error');
     process.exitCode = 1;
     return { ok: false, exitCode: 1 };
+  }
+
+  // Node recente não executa .cmd/.bat sem shell (EINVAL), e usar shell com argumentos do usuário
+  // abre injeção de comando: falhamos cedo com a explicação.
+  if (claude && platform === 'win32' && /\.(cmd|bat)$/i.test(claude)) {
+    const msg = `Found ${claude}, but .cmd/.bat files cannot be started safely without a shell on Windows (Node.js refuses them with EINVAL). Put a claude.exe earlier on PATH (for example the native installer). ${INSTALL_HINT}`;
+    if (!options.dryRun) {
+      log(msg, 'error');
+      process.exitCode = 1;
+      return { ok: false, exitCode: 1 };
+    }
+    warnings.push(msg);
   }
 
   const keep = [options.keepPlugin ?? []].flat().flatMap((v) => String(v).split(',')).filter(Boolean);
@@ -202,6 +267,15 @@ async function session(cwd = process.cwd(), options = {}) {
     fs.writeFileSync(settings, JSON.stringify(settingsObj, null, 2), { mode: 0o600 });
     fs.writeFileSync(mcp, JSON.stringify(mcpObj, null, 2), { mode: 0o600 });
     const args = ['--settings', settings, '--strict-mcp-config', '--mcp-config', mcp, ...passthrough];
+
+    if (claude) {
+      const version = options.claudeVersion !== undefined ? options.claudeVersion : detectClaudeVersion(claude, env);
+      // A env ENABLE_CLAUDEAI_MCP_SERVERS=false já aplica a intenção, então esse aviso seria falso positivo.
+      const covered = childEnv.ENABLE_CLAUDEAI_MCP_SERVERS === 'false' ? ['disableClaudeAiConnectors'] : [];
+      warnings.push(
+        ...unrecognizedSettingWarnings(settingsObj, version, options.settingMinVersion ?? SETTING_MIN_VERSION, covered),
+      );
+    }
 
     for (const w of warnings) log(`Warning: ${w}`, 'error');
 
