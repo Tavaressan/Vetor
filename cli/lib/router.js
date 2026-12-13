@@ -5,6 +5,7 @@ const { update } = require('./commands/update.js');
 const { status } = require('./commands/status.js');
 const { doctor } = require('./commands/doctor.js');
 const { uninstall } = require('./commands/uninstall.js');
+const { context } = require('./commands/context.js');
 const { printBanner } = require('./banner.js');
 const { version } = require('../package.json');
 
@@ -20,6 +21,13 @@ const COMMANDS = {
   update: { fn: update, description: 'Atualiza a instalação existente a partir do manifesto', flags: {} },
   status: { fn: status, description: 'Mostra o status da instalação por engine', flags: {} },
   doctor: { fn: doctor, description: 'Verifica os pré-requisitos do Vetor', flags: {} },
+  context: {
+    fn: context,
+    description: 'Mede o contexto fixo da sessão por fonte e recomenda um perfil',
+    flags: {
+      json: { type: 'boolean', description: 'Emite o resultado como JSON' },
+    },
+  },
   uninstall: {
     fn: uninstall,
     description: 'Remove os arquivos instalados pelo Vetor',
