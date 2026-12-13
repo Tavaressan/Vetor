@@ -44,14 +44,15 @@ function findClaude(env, platform = process.platform) {
 }
 
 /**
- * Versão mínima do Claude Code que reconhece cada setting gerada. Sem a versão mínima, a setting é
- * ignorada em silêncio e a sessão fica menos enxuta que a pedida (RF-03, fluxo alternativo).
- * Valores aproximados: ajustar se a documentação do Claude Code indicar outra versão.
+ * Versão mínima do Claude Code que reconhece cada setting gerada (entrada: [major, minor, patch]).
+ * Só entram versões confirmadas na documentação/changelog oficial, citando a fonte ao lado da entrada.
+ * Sem confirmação, a setting fica fora: o changelog oficial
+ * (https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) só cita `disableClaudeAiConnectors`
+ * em correções (2.1.273 em diante) e `enabledPlugins` em 2.1.45 e depois, nunca a versão que os introduziu.
+ * A tabela fica vazia até haver fonte; o mecanismo e os testes usam uma tabela injetada
+ * (`options.settingMinVersion`).
  */
-const SETTING_MIN_VERSION = {
-  disableClaudeAiConnectors: [2, 0, 0],
-  enabledPlugins: [1, 0, 0],
-};
+const SETTING_MIN_VERSION = {};
 const SETTING_CONSEQUENCE = {
   disableClaudeAiConnectors: 'claude.ai connectors may stay on, so the session will carry more context than requested',
   enabledPlugins: 'plugins outside the profile may stay on, so the session will carry more context than requested',
@@ -78,14 +79,14 @@ function detectClaudeVersion(claude, env) {
 }
 
 /** Avisos das settings geradas que a versão instalada não reconhece. */
-function unrecognizedSettingWarnings(settingsObj, version) {
+function unrecognizedSettingWarnings(settingsObj, version, table = SETTING_MIN_VERSION, covered = []) {
   const v = Array.isArray(version) ? version : parseVersion(version);
   if (!v) return [];
-  return Object.keys(SETTING_MIN_VERSION)
-    .filter((k) => k in settingsObj && olderThan(v, SETTING_MIN_VERSION[k]))
+  return Object.keys(table)
+    .filter((k) => k in settingsObj && !covered.includes(k) && olderThan(v, table[k]))
     .map(
       (k) =>
-        `Claude Code ${v.join('.')} does not recognize the setting "${k}" (needs ${SETTING_MIN_VERSION[k].join('.')}+); ${SETTING_CONSEQUENCE[k]}. Continuing anyway`,
+        `Claude Code ${v.join('.')} does not recognize the setting "${k}" (needs ${table[k].join('.')}+); ${SETTING_CONSEQUENCE[k]}. Continuing anyway`,
     );
 }
 
@@ -202,13 +203,14 @@ async function session(cwd = process.cwd(), options = {}) {
 
   // Node recente não executa .cmd/.bat sem shell (EINVAL), e usar shell com argumentos do usuário
   // abre injeção de comando: falhamos cedo com a explicação.
-  if (claude && !options.dryRun && platform === 'win32' && /\.(cmd|bat)$/i.test(claude)) {
-    log(
-      `Found ${claude}, but .cmd/.bat files cannot be started safely without a shell on Windows (Node.js refuses them with EINVAL). Put a claude.exe earlier on PATH (for example the native installer). ${INSTALL_HINT}`,
-      'error',
-    );
-    process.exitCode = 1;
-    return { ok: false, exitCode: 1 };
+  if (claude && platform === 'win32' && /\.(cmd|bat)$/i.test(claude)) {
+    const msg = `Found ${claude}, but .cmd/.bat files cannot be started safely without a shell on Windows (Node.js refuses them with EINVAL). Put a claude.exe earlier on PATH (for example the native installer). ${INSTALL_HINT}`;
+    if (!options.dryRun) {
+      log(msg, 'error');
+      process.exitCode = 1;
+      return { ok: false, exitCode: 1 };
+    }
+    warnings.push(msg);
   }
 
   const keep = [options.keepPlugin ?? []].flat().flatMap((v) => String(v).split(',')).filter(Boolean);
@@ -263,7 +265,11 @@ async function session(cwd = process.cwd(), options = {}) {
 
     if (claude) {
       const version = options.claudeVersion !== undefined ? options.claudeVersion : detectClaudeVersion(claude, env);
-      warnings.push(...unrecognizedSettingWarnings(settingsObj, version));
+      // A env ENABLE_CLAUDEAI_MCP_SERVERS=false já aplica a intenção, então esse aviso seria falso positivo.
+      const covered = childEnv.ENABLE_CLAUDEAI_MCP_SERVERS === 'false' ? ['disableClaudeAiConnectors'] : [];
+      warnings.push(
+        ...unrecognizedSettingWarnings(settingsObj, version, options.settingMinVersion ?? SETTING_MIN_VERSION, covered),
+      );
     }
 
     for (const w of warnings) log(`Warning: ${w}`, 'error');

@@ -415,13 +415,46 @@ test('versão do Claude que não reconhece a setting: avisa qual e a consequênc
   const calls = [];
   const r = await session(sb.cwd, {
     profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '0.2.5 (Claude Code)',
+    settingMinVersion: { enabledPlugins: [1, 0, 0] },
     spawn: (cmd, args) => (calls.push(cmd), fakeChild()),
   });
   const err = c.err.join('\n');
-  assert.match(err, /does not recognize the setting "disableClaudeAiConnectors"/);
+  assert.match(err, /does not recognize the setting "enabledPlugins"/);
   assert.match(err, /more context than requested/);
   assert.equal(calls.length, 1);
   assert.equal(r.ok, true);
+});
+
+test('disableClaudeAiConnectors coberto pela env ENABLE_CLAUDEAI_MCP_SERVERS=false: sem falso positivo', async () => {
+  const sb = sandbox();
+  const c = capture();
+  await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '0.2.5',
+    settingMinVersion: { disableClaudeAiConnectors: [2, 0, 0] },
+    spawn: () => fakeChild(),
+  });
+  assert.doesNotMatch(c.err.join('\n'), /disableClaudeAiConnectors/);
+});
+
+test('tabela padrão sem versões confirmadas: nenhum aviso de setting', async () => {
+  const sb = sandbox();
+  const c = capture();
+  await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: c.log, claudeVersion: '0.0.1',
+    spawn: () => fakeChild(),
+  });
+  assert.doesNotMatch(c.err.join('\n'), /does not recognize/);
+});
+
+test('Windows --dry-run: claude.cmd vira aviso e a prévia segue', async () => {
+  const sb = sandbox({ withClaude: false });
+  fs.writeFileSync(path.join(sb.bin, 'claude.cmd'), '@echo off\n', { mode: 0o755 });
+  const c = capture();
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', dryRun: true, home: sb.home, env: sb.env, log: c.log, platform: 'win32', claudeVersion: null,
+  });
+  assert.equal(r.ok, true);
+  assert.match(c.err.join('\n'), /\.cmd\/\.bat.*EINVAL/);
 });
 
 test('versão recente ou desconhecida: nenhum aviso de setting', async () => {
