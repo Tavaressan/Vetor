@@ -56,11 +56,13 @@ conciliação manual depois. Para evitar isso, organize os grupos em **ondas top
    `start` e dispatch clássico. Ligado, dispare em background o pre-warming dos worktrees de `O_1` (no
    máximo `N_rec` grupos) enquanto a Fase 2 conduz a entrevista. Comandos, limites, a troca de guardas e a
    regra de sincronia em `../shared/references/worktree-prewarm.md`.
-   **Nota de contrato (RF-02 de `docs/specs/module-interface-contract.md`, só plano):** se A e B
-   referenciam a mesma Spec com `status: approved` e todo símbolo de que B depende está no
-   `## Interface Contract` dela com A como `producer`, acrescente à justificativa de ondas
-   `A → B would be parallel by contract (spec:<slug>)`. A aresta continua serial. Aresta nativa
-   `blocked_by` sem Spec aprovada nunca recebe a nota.
+
+**Nota de contrato (RF-02 de `docs/specs/module-interface-contract.md`, só plano; vale sempre, independe
+de `prewarmWorktrees`):** se A e B referenciam a mesma Spec com `status: approved` e todo símbolo de que B
+depende está no `## Interface Contract` dela com A como `producer`, acrescente à justificativa de ondas
+`A → B would be parallel by contract (spec:<slug>)`. A aresta continua serial. Aresta nativa
+`blocked_by` sem Spec aprovada nunca recebe a nota.
+
 8. **Mapa de ownership (RF-03 de `docs/specs/plan-ownership-map.md`), antes do plano.** Monte `plan.json`
    (`{ "groups": [{ "slug", "wave", "issues": [{ "number", "title", "body" }] }] }`) só com os grupos
    ainda não despachados (na `--resume`, grupos já despachados ficam fora: o ownership deles não é recalculado) e rode
