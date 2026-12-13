@@ -108,6 +108,21 @@ Deno.test("API exposta; lote de 20 issues roda rápido", () => {
   assertEquals(r.overlaps.some((o) => o.kind === "file"), false);
   const own = computeOwnership(groups, MAP);
   assertEquals(own.length, 20);
-  assertEquals(detectOverlaps(own).length > 0, true);
+  assertEquals(detectOverlaps(own, MAP).length > 0, true);
   assertEquals(resolveOverlaps(own, []).nRec, 20);
+});
+
+Deno.test("nota de módulo não duplica quando B e C já foram fundidos", () => {
+  const r = planOwnership([
+    g("a", 1, "`scripts/a.ts`"),
+    g("b", 2, "`scripts/b.ts` `cli/x.js`"),
+    g("c", 3, "`scripts/c.ts` `cli/x.js`"),
+  ], MAP);
+  const notes = r.resolution.actions.filter((x) => x.kind === "note");
+  assertEquals(notes.length, 1);
+});
+
+Deno.test("overlap só por catch-all não gera nota de módulo", () => {
+  const own = computeOwnership([g("a", 1, "sem arquivo"), g("b", 2, "nada")], MAP);
+  assertEquals(detectOverlaps(own, MAP).every((o) => o.kind === "catch-all"), true);
 });

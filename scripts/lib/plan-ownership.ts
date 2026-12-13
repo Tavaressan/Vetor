@@ -1,5 +1,12 @@
 // Mapa de ownership previsto do plano do coordinator (spec docs/specs/plan-ownership-map.md, RF-01,
 // RF-02, regra do RF-03, RNF-01/02). Puro e sem rede: recebe título e body já lidos na Fase 1.
+//
+// Decisões intencionais (não alterar sem revisar a spec):
+// - Overlap só por catch-all (módulo "root"/fallback) aparece em `overlaps` com kind "catch-all",
+//   mas não gera fusão nem nota e não conta para o exit 1 da CLI: o catch-all agrupa tudo o que
+//   não tem dono, então tratá-lo como conflito serializaria o plano inteiro sem sinal real.
+// - Grupo adiado para a onda seguinte não é re-comparado com os grupos da onda de destino: a nova
+//   onda é reavaliada pelo coordinator na rodada seguinte (mantém o cálculo puro e determinístico).
 import {
   catchAllModule,
   extractTargetFiles,
@@ -119,10 +126,10 @@ function asCache(g: GroupOwnership): TouchedFilesCache {
 /** RF-02: compara cada par da mesma onda com `evaluateDisjoint` (mesma regra do merge). */
 export function detectOverlaps(
   groups: GroupOwnership[],
-  moduleTestMap?: string | ModuleTestMap,
+  moduleTestMap: string | ModuleTestMap,
 ): Overlap[] {
   const map = typeof moduleTestMap === "string" ? parseModuleTestMap(moduleTestMap) : moduleTestMap;
-  const catchAll = map ? catchAllModule(map) : undefined;
+  const catchAll = catchAllModule(map);
   const overlaps: Overlap[] = [];
   for (let i = 0; i < groups.length; i++) {
     for (let j = i + 1; j < groups.length; j++) {
@@ -201,6 +208,7 @@ export function resolveOverlaps(
     }
   }
 
+  const noted = new Set<string>();
   for (const o of byAge(overlaps.filter((x) => x.kind === "module"))) {
     const ra = find(o.a);
     const rb = find(o.b);
@@ -209,6 +217,9 @@ export function resolveOverlaps(
     const B = state.get(rb)!;
     if (A.wave !== B.wave) continue;
     const [first, second] = oldest(ra) <= oldest(rb) ? [ra, rb] : [rb, ra];
+    const key = `${first}|${second}`; // A–B e A–C com B e C fundidos viram uma nota só
+    if (noted.has(key)) continue;
+    noted.add(key);
     actions.push({ kind: "note", slug: second, action: `⚠️ same module as ${first}` });
   }
 

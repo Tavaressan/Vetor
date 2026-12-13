@@ -6,7 +6,11 @@ async function run(args: string[]) {
     stdout: "piped",
     stderr: "piped",
   }).output();
-  return { code: out.code, stdout: new TextDecoder().decode(out.stdout) };
+  return {
+    code: out.code,
+    stdout: new TextDecoder().decode(out.stdout),
+    stderr: new TextDecoder().decode(out.stderr),
+  };
 }
 
 const MAP =
@@ -48,4 +52,38 @@ Deno.test("CLI: exit 0 sem overlap e 1 com overlap", async () => {
   ]);
   assertEquals(bad.code, 1);
   assertEquals(Object.keys(JSON.parse(bad.stdout)), ["groups", "overlaps", "resolution"]);
+});
+
+Deno.test("CLI: plano com formato inválido sai com 2 e uso no stderr", async () => {
+  const dir = await Deno.makeTempDir();
+  const map = `${dir}/map.md`;
+  await Deno.writeTextFile(map, MAP);
+  const bads = [
+    { groups: [{ slug: "a" }] },
+    { groups: [{ slug: 1, wave: 1, issues: [] }] },
+    { groups: [{ slug: "a", wave: 1, issues: [{ number: 1 }] }] },
+    { groups: [null] },
+  ];
+  for (const [i, plan] of bads.entries()) {
+    const p = `${dir}/bad${i}.json`;
+    await Deno.writeTextFile(p, JSON.stringify(plan));
+    const r = await run(["--plan", p, "--module-test-map", map]);
+    assertEquals(r.code, 2, JSON.stringify(plan));
+    assertEquals(r.stderr.includes("uso:"), true);
+  }
+});
+
+Deno.test("CLI: plano sem wave não produz NaN", async () => {
+  const dir = await Deno.makeTempDir();
+  const map = `${dir}/map.md`;
+  await Deno.writeTextFile(map, MAP);
+  const p = `${dir}/nowave.json`;
+  await Deno.writeTextFile(
+    p,
+    JSON.stringify({
+      groups: [{ slug: "a", issues: [{ number: 1, title: "a", body: "`cli/a.js`" }] }],
+    }),
+  );
+  const r = await run(["--plan", p, "--module-test-map", map]);
+  assertEquals(r.code, 2);
 });
