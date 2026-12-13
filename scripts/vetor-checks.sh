@@ -19,6 +19,7 @@
 #   debug-scan <base-branch>   exit 1 se o diff vs. a base contém padrões de debug/teste exclusivo
 #   placeholder-scan <base-branch> [--closes N,N]  exit 1 se o diff adiciona VETOR-PLACEHOLDER malformado,
 #                               de issue inexistente/fechada, ou a árvore tem marcador de issue fechada pelo PR (#707)
+#   placeholder-list           emite arquivo<TAB>linha<TAB>N por marcador VETOR-PLACEHOLDER(#N) rastreado (#713)
 #   validate-issue-ref <valor> exit 1 se valor não for inteiro positivo; exit 0 caso contrário
 #   validate-ship-args [args]  valida e parseia flags do /vetor:ship (--prepare, --finalize); sem flag
 #                               sai com 2 (o modo sequencial legado foi removido, #571)
@@ -165,7 +166,16 @@ _vc_prepare() {
       [ -f "$map" ] || { echo "ERRO: $map ausente e sem --test-cmd (rode /vetor:install)" >&2; return 1; }
       while IFS= read -r mod; do
         cmd=$(_vc_command_for_module "$map" "$mod")
-        case "$cmd" in ""|*"sem suíte de testes"*) echo "Módulo $mod: skipped (no test suite)"; continue ;; esac
+        # Exclusões do marcador `VETOR-PLACEHOLDER`: fonte única de placeholder-scan e placeholder-list
+# (e, por ele, do guardian). Só entram os arquivos que DOCUMENTAM ou testam o marcador (listados um
+# a um, sem curingas): um marcador real em outro caminho (docs/specs/outra.md, .opencode/) vale.
+ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts'
+  ':!scripts/guardian-audit.ts' ':!scripts/tests/guardian-audit_test.ts'
+  ':!docs/specs/skeleton-first-tracked-placeholders.md'
+  ':!docs/specs/module-interface-contract.md'
+  ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md')
+
+case "$cmd" in ""|*"sem suíte de testes"*) echo "Módulo $mod: skipped (no test suite)"; continue ;; esac
         cmds+=("$cmd")
       done < <(git diff --name-only "origin/$default" | _vc_modules_for_files "$map")
     fi
@@ -432,6 +442,17 @@ case "$cmd" in
     fi
     ;;
 
+  placeholder-list)
+    # uso: placeholder-list  ->  "arquivo<TAB>linha<TAB>N" por marcador VETOR-PLACEHOLDER(#N) bem
+    # formado na árvore rastreada, respeitando ph_excl (#713). Usado pelo guardian.
+    # -z: "arquivo\0linha\0conteúdo\n", seguro para caminhos com ':'.
+    while IFS= read -r -d '' f && IFS= read -r -d '' l && IFS= read -r rest; do
+      while IFS= read -r n; do
+        [ -n "$n" ] && printf '%s\t%s\t%s\n' "$f" "$l" "$n"
+      done < <(printf '%s' "$rest" | grep -oE 'VETOR-PLACEHOLDER\(#[0-9]+\)' | grep -oE '[0-9]+')
+    done < <(git grep -z -nIE 'VETOR-PLACEHOLDER\(#[0-9]+\)' -- . "${ph_excl[@]}" 2>/dev/null || true)
+    ;;
+
   placeholder-scan)
     # Marcador `VETOR-PLACEHOLDER(#N)` (issue #707, docs/specs/skeleton-first-tracked-placeholders.md).
     # uso: placeholder-scan <base-branch> [--closes N[,N...]]
@@ -441,12 +462,6 @@ case "$cmd" in
     base="${2:?uso: vetor-checks.sh placeholder-scan <base-branch> [--closes N,N]}"
     closes=""
     [ "${3:-}" = "--closes" ] && closes="${4:-}"
-    # Só entram na exclusão os arquivos que DOCUMENTAM ou testam o marcador (listados um a um, sem
-    # curingas): um marcador real em outro caminho (docs/specs/outra.md, .opencode/, opencode/) vale.
-    ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts'
-      ':!docs/specs/skeleton-first-tracked-placeholders.md'
-      ':!docs/specs/module-interface-contract.md'
-      ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md')
     rejects=""
     # 1. Marcadores adicionados pelo diff: "arquivo<TAB>linha<TAB>marcador"
     added=$(git diff "$base" -U0 -- . "${ph_excl[@]}" 2>/dev/null | awk '

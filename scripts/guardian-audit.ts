@@ -15,7 +15,7 @@ export type Exec = (
   command: string,
   args: string[],
   cwd: string,
-) => Promise<{ code: number; stdout: string }>;
+) => Promise<{ code: number; stdout: string; stderr?: string }>;
 
 export interface Fix {
   kind:
@@ -56,9 +56,13 @@ const STALE_PRACTICES_DAYS = 90;
 
 export const defaultExec: Exec = async (command, args, cwd) => {
   try {
-    const out = await new Deno.Command(command, { args, cwd, stdout: "piped", stderr: "null" })
+    const out = await new Deno.Command(command, { args, cwd, stdout: "piped", stderr: "piped" })
       .output();
-    return { code: out.code, stdout: new TextDecoder().decode(out.stdout) };
+    return {
+      code: out.code,
+      stdout: new TextDecoder().decode(out.stdout),
+      stderr: new TextDecoder().decode(out.stderr),
+    };
   } catch {
     return { code: 127, stdout: "" };
   }
@@ -307,60 +311,62 @@ async function checkDependabot(root: string, exec: Exec): Promise<CheckResult> {
   return result("dependabot", name, findings, `${prs.length} PRs abertos`);
 }
 
-const PLACEHOLDER_EXCLUDES = [
-  ":!scripts/vetor-checks.sh",
-  ":!scripts/guardian-audit.ts",
-  ":!scripts/tests/vetor-checks_test.ts",
-  ":!scripts/tests/guardian-audit_test.ts",
-  ":!docs/specs/skeleton-first-tracked-placeholders.md",
-  ":!docs/specs/module-interface-contract.md",
-  ":!skills/shared/references/placeholder-marker.md",
-  ":!agents/issue-worker.md",
-];
+type IssueState = "open" | "closed" | "closed (not planned)" | "nonexistent" | "unknown";
 
-/** Marcadores `VETOR-PLACEHOLDER(#N)` (#713, RF-04) de issue fechada ou inexistente; 1 consulta gh por issue. */
+/** Estado de uma issue via gh; falha ambígua (rede, rate limit, saída ilegível) é `unknown`. */
+export async function lookupIssueState(
+  issue: string,
+  exec: Exec,
+  root: string,
+): Promise<IssueState> {
+  const out = await exec("gh", ["issue", "view", issue, "--json", "state,stateReason"], root);
+  if (out.code !== 0) {
+    return /could not resolve|not found/i.test(out.stderr ?? "") ? "nonexistent" : "unknown";
+  }
+  try {
+    const data = JSON.parse(out.stdout) as { state?: string; stateReason?: string };
+    if (data.state === "OPEN") return "open";
+    if (data.state === "CLOSED") {
+      return data.stateReason === "NOT_PLANNED" ? "closed (not planned)" : "closed";
+    }
+  } catch { /* saída ilegível */ }
+  return "unknown";
+}
+
+/**
+ * Marcadores `VETOR-PLACEHOLDER(#N)` (#713, RF-04) de issue fechada ou inexistente; 1 consulta gh por
+ * issue. A lista de marcadores (e as exclusões) vem de `vetor-checks.sh placeholder-list`.
+ */
 async function checkOrphanPlaceholders(root: string, exec: Exec): Promise<CheckResult> {
   const id = "orphan-placeholders";
   const name = "Placeholders órfãos (VETOR-PLACEHOLDER)";
   const auth = await exec("gh", ["auth", "status"], root);
   if (auth.code !== 0) return skipped(id, name, "gh indisponível ou não autenticado");
-  const grep = await exec("git", [
-    "grep",
-    "-nIE",
-    "VETOR-PLACEHOLDER\\(#[0-9]+\\)",
-    "--",
-    ".",
-    ...PLACEHOLDER_EXCLUDES,
-  ], root);
+  const list = await exec("bash", [checksScript, "placeholder-list"], root);
   const hits: Array<{ path: string; line: string; issue: string }> = [];
-  for (const entry of lines(grep.stdout)) {
-    const m = entry.match(/^(.*?):(\d+):(.*)$/);
-    if (!m) continue;
-    for (const marker of m[3].matchAll(/VETOR-PLACEHOLDER\(#(\d+)\)/g)) {
-      hits.push({ path: m[1], line: m[2], issue: marker[1] });
-    }
+  for (const entry of list.stdout.split("\n")) {
+    const [path, line, issue] = entry.split("\t");
+    if (path && line && issue) hits.push({ path, line, issue });
   }
-  const states = new Map<string, string>();
+  const states = new Map<string, IssueState>();
   for (const issue of new Set(hits.map((h) => h.issue))) {
-    const out = await exec("gh", ["issue", "view", issue, "--json", "state,stateReason"], root);
-    let state = "nonexistent";
-    if (out.code === 0) {
-      const data = JSON.parse(out.stdout || "{}") as { state?: string; stateReason?: string };
-      state = data.state === "OPEN"
-        ? "open"
-        : data.stateReason === "NOT_PLANNED"
-        ? "closed (not planned)"
-        : "closed";
-    }
-    states.set(issue, state);
+    states.set(issue, await lookupIssueState(issue, exec, root));
+  }
+  const unknown = [...states.values()].filter((s) => s === "unknown").length;
+  if (states.size > 0 && unknown === states.size) {
+    return skipped(id, name, "todas as consultas ao gh falharam; estado não verificado");
   }
   const findings = hits
-    .filter((h) => states.get(h.issue) !== "open")
+    .filter((h) => {
+      const s = states.get(h.issue);
+      return s !== "open" && s !== "unknown";
+    })
     .map((h) => ({
       message: `${h.path}:${h.line} marcador da issue #${h.issue} (${states.get(h.issue)})`,
       path: h.path,
     }));
-  return result(id, name, findings, `${hits.length} marcadores, ${states.size} issues`);
+  const note = unknown > 0 ? `; ${unknown} issues com estado não verificado` : "";
+  return result(id, name, findings, `${hits.length} marcadores, ${states.size} issues${note}`);
 }
 
 async function checkDocker(root: string, exec: Exec): Promise<CheckResult> {
