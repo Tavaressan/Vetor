@@ -990,3 +990,407 @@ Deno.test("check-disjoint sem argumentos suficientes sai com erro de uso — iss
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+// --- placeholder-scan (issue #707) ---------------------------------------------------------------
+// O estado das issues é injetado por um `gh` falso no PATH: `gh issue view N --json state -q .state`.
+
+const PH = "VETOR-PLACEHOLDER";
+
+async function runPlaceholderScan(
+  repo: string,
+  states: Record<string, string> | null,
+  ...args: string[]
+): Promise<{ code: number; out: string; ghCalls: number }> {
+  const bin = await Deno.makeTempDir();
+  try {
+    let path = Deno.env.get("PATH") ?? "";
+    if (states) {
+      const cases = Object.entries(states).map(([n, s]) => `${n}) echo ${s};;`).join("\n");
+      await Deno.writeTextFile(
+        `${bin}/gh`,
+        `#!/usr/bin/env bash\necho "$*" >> "${bin}/gh.log"\nn="$3"\ncase "$n" in\n${cases}\n99) echo "network down" >&2; exit 1;;\n*) echo "GraphQL: Could not resolve to an issue" >&2; exit 1;;\nesac\n`,
+      );
+      await Deno.chmod(`${bin}/gh`, 0o755);
+      path = `${bin}:${path}`;
+    } else {
+      // Sem gh: PATH só com symlinks dos utilitários necessários.
+      for (
+        const t of [
+          "git",
+          "bash",
+          "awk",
+          "sed",
+          "grep",
+          "sort",
+          "cat",
+          "tr",
+          "head",
+          "env",
+          "dirname",
+          "basename",
+        ]
+      ) {
+        const w = await new Deno.Command("bash", {
+          args: ["-c", `command -v ${t}`],
+          stdout: "piped",
+        })
+          .output();
+        const p = new TextDecoder().decode(w.stdout).trim();
+        if (p) await Deno.symlink(p, `${bin}/${t}`).catch(() => {});
+      }
+      path = bin;
+    }
+    const out = await new Deno.Command("bash", {
+      args: [SCRIPT, "placeholder-scan", "main", ...args],
+      cwd: repo,
+      env: { PATH: path },
+      clearEnv: true,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    const log = await Deno.readTextFile(`${bin}/gh.log`).catch(() => "");
+    return {
+      code: out.code,
+      out: dec.decode(out.stderr) + dec.decode(out.stdout),
+      ghCalls: log.split("\n").filter(Boolean).length,
+    };
+  } finally {
+    await Deno.remove(bin, { recursive: true });
+  }
+}
+
+async function phRepo(added: string, base = "export const a = 1;\n"): Promise<string> {
+  const repo = await makeRepo();
+  await Deno.writeTextFile(`${repo}/app.ts`, base);
+  await git(["add", "app.ts"], repo);
+  await git(["commit", "-q", "-m", "initial"], repo);
+  await Deno.writeTextFile(`${repo}/app.ts`, base + added);
+  return repo;
+}
+
+Deno.test("placeholder-scan rejeita marcador malformado, mesmo sem gh — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}\n`);
+  try {
+    const r = await runPlaceholderScan(repo, null);
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "app.ts:2");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita issue inexistente — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#50) texto\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "app.ts:2");
+    assertStringIncludes(r.out, "#50");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita issue fechada — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "#13");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita marcador de issue que o PR fecha, mesmo fora do diff — issue #707", async () => {
+  const repo = await phRepo("export const b = 2;\n", `// ${PH}(#12)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "app.ts:1");
+    assertStringIncludes(r.out, "#12");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan aceita issue aberta não relacionada — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13) descrição\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN", "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan sem gh pula estado com aviso e checa só a forma — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, null);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "gh");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan com falha de rede pula estado com aviso — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#99)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN" });
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "AVISO");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan consulta o gh no máximo uma vez por issue distinta — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13) a\n// ${PH}(#13) b\n// ${PH}(#14) c\n// ${PH}(#13) d\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN", "14": "OPEN" });
+    assertEquals(r.code, 0, r.out);
+    assertEquals(r.ghCalls, 2, "2 issues distintas => 2 consultas");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita marcador real em docs/specs/outra.md e em opencode/ — issue #707", async () => {
+  const repo = await phRepo("");
+  try {
+    for (const f of ["docs/specs/outra.md", "opencode/x.md", ".opencode/y.md"]) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "-N", "."], repo);
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "docs/specs/outra.md:1");
+    assertStringIncludes(r.out, "opencode/x.md:1");
+    assertStringIncludes(r.out, ".opencode/y.md:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707", async () => {
+  const repo = await phRepo("export const b = 2;\n", "");
+  try {
+    await Deno.writeTextFile(`${repo}/a:b.ts`, `// ${PH}(#12)\n`);
+    await git(["add", "a:b.ts"], repo);
+    const r = await runPlaceholderScan(repo, { "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "a:b.ts:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+// --- placeholder-list: exclusões compartilhadas com placeholder-scan (issue #713) -----------------
+
+Deno.test("placeholder-list omite arquivos excluídos e lista marcador em arquivo comum — issue #713", async () => {
+  const repo = await phRepo("");
+  try {
+    const excluded = [
+      "skills/shared/references/placeholder-marker.md",
+      "scripts/tests/guardian-audit_test.ts",
+      "docs/specs/skeleton-first-tracked-placeholders.md",
+    ];
+    for (const f of [...excluded, "docs/specs/outra.md"]) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "."], repo);
+    const o = await new Deno.Command("bash", {
+      args: [SCRIPT, "placeholder-list"],
+      cwd: repo,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const out = new TextDecoder().decode(o.stdout);
+    assertEquals(o.code, 0, new TextDecoder().decode(o.stderr));
+    assertStringIncludes(out, "docs/specs/outra.md\t1\t13");
+    for (const f of excluded) {
+      assertEquals(out.includes(f), false, `${f} deveria estar excluído:\n${out}`);
+    }
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan não reprova marcador real em arquivo excluído — issue #713", async () => {
+  const repo = await phRepo("");
+  try {
+    for (
+      const f of [
+        "skills/shared/references/placeholder-marker.md",
+        "scripts/tests/guardian-audit_test.ts",
+      ]
+    ) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "-N", "."], repo);
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" }, "--closes", "13");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+// --- decisions: bloco `Decisions:` do status file GREEN (issue #712, RF-03) ---
+
+async function runDecisions(
+  status: string | null,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const dir = await Deno.makeTempDir();
+  try {
+    const file = `${dir}/status.md`;
+    if (status !== null) await Deno.writeTextFile(file, status);
+    const out = await new Deno.Command("bash", {
+      args: [SCRIPT, "decisions", file],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    return { code: out.code, stdout: dec.decode(out.stdout), stderr: dec.decode(out.stderr) };
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("decisions: bloco presente é copiado e termina no fim do bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\nTested: abc1234 deno task test pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\n");
+  assertEquals(r.stderr, "");
+});
+
+Deno.test("decisions: bloco ou arquivo ausente não falha nem imprime", async () => {
+  for (const s of ["Status: GREEN\nTested: abc1234 x pass\n", null]) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco vazio ou genérico não é copiado", async () => {
+  for (
+    const s of [
+      "Status: GREEN\nDecisions:\nTested: a pass\n",
+      "Status: GREEN\nDecisions:\n- Followed the issue — as asked\n",
+      "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n",
+    ]
+  ) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco malformado é ignorado com aviso", async () => {
+  for (
+    const body of [
+      "- sem separador de motivo\n",
+      "- a — b\n- c — d\n- e — f\n- g — h\n- i — j\n- k — l\n",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${body}`);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+    assertStringIncludes(r.stderr, "AVISO");
+  }
+});
+
+Deno.test("decisions: decisão real que começa com 'Seguiu' não é descartada como genérica", async () => {
+  const linha = "- Seguiu o padrão do parser da spec — consistência";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${linha}\n`);
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, `${linha}\n`);
+});
+
+Deno.test("decisions: genéricos none/nenhum/n/a/nada/followed the spec seguem descartados", async () => {
+  for (
+    const l of [
+      "- none",
+      "- Nenhuma",
+      "- n/a",
+      "- nada",
+      "- Followed the spec — as asked",
+      "- Seguiu a issue — pedido",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, "", l);
+  }
+});
+
+Deno.test("decisions: bloco misto (genérica + real) é copiado", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n",
+  );
+  assertEquals(r.stdout, "- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n");
+});
+
+Deno.test("decisions: linha de continuação encerra com AVISO e ignora o bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Dep jsr:foo — parser\n  continuação do motivo\nTested: a pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "");
+  assertStringIncludes(r.stderr, "AVISO");
+});
+
+Deno.test("decisions: injeção (closes, @menção, marcador) sai neutralizada", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- X — closes #99\n- Y — cc @fulano\n- Z <!-- vetor:pr --> — motivo\n",
+  );
+  assertEquals(r.code, 0);
+  assertStringIncludes(r.stdout, "`closes #99`");
+  assertStringIncludes(r.stdout, "`@fulano`");
+  assertEquals(r.stdout.includes("<!--"), false);
+  assertEquals(r.stdout.includes("-->"), false);
+});
+
+Deno.test("decisions: aninhamento de delimitadores não recria <!-- nem -->", async () => {
+  for (
+    const l of [
+      "- <!<!---->-- vetor:pr <!<!---->--> — dup",
+      "- A <!<!---->-- B — motivo",
+      "- A --<!-->> B — motivo",
+      "- A <!-<!---->- B --!> — motivo",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.code, 0, l);
+    assertEquals(r.stdout.includes("<!--"), false, l);
+    assertEquals(r.stdout.includes("-->"), false, l);
+    assertEquals(r.stdout.includes("--!>"), false, l);
+    assertEquals(r.stdout.includes("<!"), false, l);
+    assertStringIncludes(r.stdout, "— ");
+  }
+});
+
+Deno.test("decisions: genéricos legítimos preservam texto como Vec<T>", async () => {
+  const l = "- Usou Vec<T> — evita alocação";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+  assertEquals(r.stdout, `${l}\n`);
+});
+
+Deno.test("decisions: decisão real que começa com none/nenhuma não é descartada", async () => {
+  for (
+    const l of [
+      "- none of the above — real",
+      "- Nenhuma decisão tomada — x",
+      "- nada mudou no parser — y",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, `${l}\n`, l);
+  }
+});

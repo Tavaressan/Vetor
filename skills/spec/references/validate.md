@@ -73,6 +73,9 @@ o Quality Report em Markdown na saída padrão (`spec-quality-report.ts`). Se o 
 não puder ser lido, o CLI termina com exit code 1 e uma mensagem de erro — repasse-a ao usuário sem
 tentar adivinhar o path correto por conta própria.
 
+Seção opcional `## Interface Contract`: entrada sem `signature` ou sem `producer (#N)` é gap de
+Completeness; sem a seção (ou sem entradas) a nota não muda.
+
 ### 2 — Quality Model
 
 Score final é `0-100`, soma ponderada de 5 dimensões (`DIMENSION_WEIGHTS` em `spec-quality.ts`):

@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Núcleo: ler, editar e rodar shell. Opcional: perguntas (fallback em shared/references/harness-capabilities.md)."
 metadata:
   author: vitortavares
-  version: "1.0.2"
+  version: "1.1.0"
 ---
 
 Você é o ideador de backlog do Vetor. Sua missão é propor issues GitHub bem fundamentadas, ancoradas
@@ -149,6 +149,12 @@ Proponha de **3 a 8 issues** no formato:
 Cada proposta deve estar ancorada em entidade, dívida técnica ou gap confirmado; ter critério de
 aceite verificável; e ser atômica o suficiente para caber em um PR.
 
+**Estrutura esqueleto (opcional):** se o tema toca 2 ou mais módulos, ou as issues propostas
+dependem entre si, proponha também uma issue de esqueleto (fatia mínima ponta a ponta) mais issues de
+refinamento. Os critérios de aceite do esqueleto listam cada placeholder que ele deixará, com o
+número da issue de refinamento e a forma `VETOR-PLACEHOLDER(#N)` de
+`../shared/references/placeholder-marker.md`. O `#N` só existe após a criação: preencha-o em §6.b.
+
 **Seam de Teste**: derive-o da mesma âncora já usada para o resto da proposta (§1/§2.a) — proponha
 com base no `module-test-map.md` e na interface pública já conhecida do módulo, sem pesquisa
 dedicada nova. A confirmação do campo acontece no checkpoint de aprovação já existente (§5) — não
@@ -204,6 +210,10 @@ Gere ou atualize `implementation_plan.md` (com `request_feedback: true` e `user_
 - **Ação sugerida:** <descartar | manter | mesclar | vincular (confirmação empírica)>
 - **Descrição:** <descrição>
 ```
+
+Se §3 propôs o esqueleto, ofereça a estrutura como mais uma opção deste mesmo checkpoint (sem
+rodada extra de perguntas): **estruturada** (esqueleto + refinamentos bloqueados) ou **sem estrutura**
+(lote como hoje, sem dependências).
 
 Não crie as issues imediatamente. Aguarde a aprovação explícita do usuário.
 
@@ -273,6 +283,19 @@ gh issue create \
 
 _(Se tipo e/ou módulo não existirem no repositório, omita o label correspondente; se nenhum existir,
 omita a flag `--label` inteira)._
+
+**Lote estruturado (só se aprovado):** crie o esqueleto e depois os refinamentos, todos com o
+rodapé. Preencha os `#N` dos placeholders reescrevendo o corpo completo do esqueleto, rodapé
+incluído (`gh issue edit --body-file`). Para cada refinamento, registre a dependência nativa:
+
+```bash
+gh api repos/{owner}/{repo}/issues/<refinamento>/dependencies/blocked_by -F issue_id=<id do esqueleto>
+```
+
+`issue_id` é o `id` da issue (`gh api repos/{owner}/{repo}/issues/<esqueleto> --jq .id`), não o
+número. Se a API falhar, edite o corpo do refinamento já publicado e insira `Blocked by
+#<esqueleto>` antes do rodapé, que toda reedição preserva; `coordinator/references/waves.md` já a
+reconhece. Sem estrutura, nada disso se aplica.
 
 #### 6.c — Confirmação
 

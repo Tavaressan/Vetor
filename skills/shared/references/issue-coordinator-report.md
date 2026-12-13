@@ -24,7 +24,18 @@
 | #49 | ⏭️ SKIPPED (bloqueada por #N) | — | dependência nativa GitHub — bloqueadora aberta fora da leva |
 
 Resumo: <N> merged, <Q> enfileirados, <M> falharam, <K> aguardando review, <S> suspensos, <E> ejetados, <J> skipped.
+
+Review queue: <n> (início da sessão: <n0>, variação: <+/-d>)
+- #<PR ou branch> (<idade>d)   # até 10 itens, mais antigo primeiro
 ```
+
+**Fila de revisão.** Rode `scripts/review-queue.ts` ao final e liste o resultado após o resumo, com a
+variação desde o início da sessão (valor da Fase 2). `⚠️ review queue unavailable` ou "fila incompleta"
+entram no relatório como vierem.
+
+**Precisão do ownership (RF-04).** Quando a Fase 6 roda `check-disjoint` por onda, acrescente uma linha por onda:
+`Ownership: O_<i> previstas <p>, reais <r>, não previstas <k>`. Cada interseção real não prevista lista seus arquivos
+(para calibrar a extração). Sem mapa de ownership no plano (`⚠️ ownership map unavailable`), escreva `Ownership: sem previsão`.
 
 **Ejeções.** Em qualquer modo, cada `EJECTED` traz em "Detalhes": o gatilho
 (`FAILED_MAX_ITERATIONS` ou bloqueio sem resposta), se o comentário diagnóstico foi publicado, a label

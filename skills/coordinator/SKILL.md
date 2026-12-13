@@ -207,8 +207,15 @@ Inline (ou com 3 ou menos issues):
 Com 2 ou mais grupos, organize-os em ondas topológicas pelas dependências entre issues antes de
 montar o plano, conforme `references/waves.md` (dependências nativas do GitHub, fallback textual e
 `SKIPPED (bloqueada por #N)`). Com um grupo só, tudo é `O_1`.
+Com ondas montadas, aplique o mapa de ownership (`references/waves.md`, item 8) antes do plano.
 
 ### 2 — Apresentar plano de dispatch e obter aprovação
+
+Antes do plano, calcule a fila de revisão humana (informativa: sem limite) com
+`deno run -A "$SKILL_DIR/../../scripts/review-queue.ts"` e guarde o número `n` inicial (para a
+variação no relatório final). A fila soma PRs abertos do Vetor (marcador `<!-- vetor:pr -->` no corpo)
+e grupos `GREEN`/`PR_STAGED` sem PR. Sem `gh` autenticado a saída diz que a fila está incompleta; se
+`gh pr list` falhar, ela imprime `⚠️ review queue unavailable` e a sessão segue.
 
 #### Gate de Spec/design (classificação de complexidade, antes do dispatch)
 
@@ -249,6 +256,8 @@ acima na coluna "Ação":
 # Plano de Execução Vetor — Coordinator
 
 Coordenando issues: <label ou "todas as abertas" ou descrição do filtro>
+
+Review queue: <n>
 
 ## Ações Propostas
 

@@ -17,6 +17,9 @@
 #                               de um worktree linkado
 #   migrations                 exit 1 se há versões de migration duplicadas (convenção Flyway)
 #   debug-scan <base-branch>   exit 1 se o diff vs. a base contém padrões de debug/teste exclusivo
+#   placeholder-scan <base-branch> [--closes N,N]  exit 1 se o diff adiciona VETOR-PLACEHOLDER malformado,
+#                               de issue inexistente/fechada, ou a árvore tem marcador de issue fechada pelo PR (#707)
+#   placeholder-list           emite arquivo<TAB>linha<TAB>N por marcador VETOR-PLACEHOLDER(#N) rastreado (#713)
 #   validate-issue-ref <valor> exit 1 se valor não for inteiro positivo; exit 0 caso contrário
 #   validate-ship-args [args]  valida e parseia flags do /vetor:ship (--prepare, --finalize); sem flag
 #                               sai com 2 (o modo sequencial legado foi removido, #571)
@@ -65,8 +68,22 @@ cmd="${1:-}"
 SELF="$0"
 case "$SELF" in */*) SELF="$(cd "$(dirname "$SELF")" && pwd -P)/$(basename "$SELF")" ;; esac
 
+# Exclusões do marcador `VETOR-PLACEHOLDER`: fonte única de placeholder-scan e placeholder-list
+# (e, por ele, do guardian). Só entram os arquivos que DOCUMENTAM ou testam o marcador (listados um
+# a um, sem curingas): um marcador real em outro caminho (docs/specs/outra.md, .opencode/) vale.
+ph_excl=(':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts'
+  ':!scripts/guardian-audit.ts' ':!scripts/tests/guardian-audit_test.ts'
+  ':!docs/specs/skeleton-first-tracked-placeholders.md'
+  ':!docs/specs/module-interface-contract.md'
+  ':!skills/shared/references/placeholder-marker.md' ':!agents/issue-worker.md')
+
 # --- prepare / finalize determinísticos (issues #543, #542) -------------------------------------
 # Funções chamadas pelos subcomandos `prepare` e `finalize` (definidas antes do `case`).
+
+# Neutraliza palavras de fechamento (Closes/Fixes/Resolves #N) e @menções com crases (stdin -> stdout).
+neutralize_refs() {
+  sed -E 's/\b((close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]:]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[0-9]+)/`\1`/Ig; s/(^|[^`A-Za-z0-9_])(@[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)?)/\1`\2`/g'
+}
 
 _vc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -141,6 +158,7 @@ _vc_prepare() {
   # 2. Migrations e debug-scan
   "$SELF" migrations --against "origin/$default" || return 1
   "$SELF" debug-scan "origin/$default" || return 1
+  "$SELF" placeholder-scan "origin/$default" --closes "$(IFS=,; echo "${issues[*]}")" || return 1
 
   # 3. Testes locais (#542: pula quando HEAD == SHA testado no GREEN e o sync não trouxe nada)
   local tested_line tested_sha="" tested_cmd="" tests_summary="" dirty
@@ -211,12 +229,15 @@ _vc_prepare() {
     {
       echo "## Resumo"
       # neutraliza palavras de fechamento (Closes/Fixes/Resolves #N) e @menções com crases
-      printf '%s\n' "$subjects" | sed '/^$/d' \
-        | sed -E 's/\b((close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]:]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[0-9]+)/`\1`/Ig; s/(^|[^`A-Za-z0-9_])(@[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)?)/\1`\2`/g; s/^/- /'
+      printf '%s\n' "$subjects" | sed '/^$/d' | neutralize_refs | sed 's/^/- /'
       echo; echo "## Módulos testados"; echo "- $tests_summary"
+      local worker_decisions
+      worker_decisions=$("$SELF" decisions "$status_file") || worker_decisions=""
+      [ -n "$worker_decisions" ] && { echo; echo "## Worker decisions"; printf '%s\n' "$worker_decisions"; }
       echo; echo "## Issue relacionada"
       for n in "${issues[@]}"; do echo "Closes #$n"; done
       echo; echo "🤖 Desenvolvido com [Claude Code](https://claude.ai/code)"
+      echo "<!-- vetor:pr -->"
     } >"$body_file"
     pr_url=$(gh pr create --title "$title" --body-file "$body_file" --draft --base "$default" 2>&1) \
       || { echo "FALHA(pr): gh pr create falhou: $pr_url" >&2; rm -f "$body_file"; return 5; }
@@ -424,6 +445,112 @@ case "$cmd" in
     if [ -n "$hits" ]; then
       echo "FALHA: padrões de debug/teste exclusivo no diff (remova antes do push):" >&2
       echo "$hits" >&2
+      exit 1
+    fi
+    ;;
+
+  placeholder-list)
+    # uso: placeholder-list  ->  "arquivo<TAB>linha<TAB>N" por marcador VETOR-PLACEHOLDER(#N) bem
+    # formado na árvore rastreada, respeitando ph_excl (#713). Usado pelo guardian.
+    # -z: "arquivo\0linha\0conteúdo\n", seguro para caminhos com ':'.
+    while IFS= read -r -d '' f && IFS= read -r -d '' l && IFS= read -r rest; do
+      while IFS= read -r n; do
+        [ -n "$n" ] && printf '%s\t%s\t%s\n' "$f" "$l" "$n"
+      done < <(printf '%s' "$rest" | grep -oE 'VETOR-PLACEHOLDER\(#[0-9]+\)' | grep -oE '[0-9]+')
+    done < <(git grep -z -nIE 'VETOR-PLACEHOLDER\(#[0-9]+\)' -- . "${ph_excl[@]}" 2>/dev/null || true)
+    ;;
+
+  decisions)
+    # Bloco opcional `Decisions:` do status file GREEN (issue #712, RF-03). Imprime as linhas
+    # `- <decisão> — <motivo>` do bloco (até 5). Nunca falha: ausente, vazio ou genérico não imprime
+    # nada; malformado (linha sem " — ", mais de 5 linhas) é ignorado com AVISO no stderr.
+    # uso: decisions <status-file>
+    f="${2:-}"
+    [ -f "$f" ] || exit 0
+    raw=$(awk '/^Decisions:[[:space:]]*$/ {on=1; next} on && /^- / {print; next} on && /^[[:space:]]+[^[:space:]]/ {print "\001" $0; next} on {exit}' "$f")
+    [ -n "$raw" ] || exit 0
+    n=$(printf '%s\n' "$raw" | wc -l)
+    if [ "$n" -gt 5 ] || printf '%s\n' "$raw" | grep -qvE '^- .+ — .+$'; then
+      echo "AVISO: bloco Decisions: malformado em $f (máx. 5 linhas '- <decisão> — <motivo>', sem continuação); ignorado" >&2
+      exit 0
+    fi
+    # Genérico: toda linha só diz que seguiu a issue/spec (frase inteira) ou que não há nada a declarar.
+    if ! printf '%s\n' "$raw" | grep -viE '^- (followed|seguiu)( (the|a|o))? (issue|spec) *(as asked)? — |^- (none|nenhum[a]?|n/a|nada)( +— |[[:space:]]*$)' | grep -q .; then
+      exit 0
+    fi
+    # Mesma neutralização do ## Resumo (closes #N, @menção) + remove delimitadores de comentário HTML até estabilizar
+    # (laço: o aninhamento `<!<!---->--` recria o delimitador numa passada única).
+    printf '%s\n' "$raw" | neutralize_refs | sed -E ':a; s/<!--|-->|--!>|<!//; ta'
+    ;;
+
+  placeholder-scan)
+    # Marcador `VETOR-PLACEHOLDER(#N)` (issue #707, docs/specs/skeleton-first-tracked-placeholders.md).
+    # uso: placeholder-scan <base-branch> [--closes N[,N...]]
+    # Rejeita (exit 1): marcador adicionado pelo diff sem número, de issue inexistente ou fechada; e,
+    # em toda a árvore rastreada, marcador de issue que o PR fecha. Sem gh ou com falha de rede, o
+    # estado é pulado com aviso e só a forma é checada (marcador malformado sempre é rejeitado).
+    base="${2:?uso: vetor-checks.sh placeholder-scan <base-branch> [--closes N,N]}"
+    closes=""
+    [ "${3:-}" = "--closes" ] && closes="${4:-}"
+    rejects=""
+    # 1. Marcadores adicionados pelo diff: "arquivo<TAB>linha<TAB>marcador"
+    added=$(git diff "$base" -U0 -- . "${ph_excl[@]}" 2>/dev/null | awk '
+      /^\+\+\+ b\// { file = substr($0, 7); next }
+      /^\+\+\+ / { file = ""; next }
+      /^@@ / { split($3, a, ","); ln = substr(a[1], 2) + 0; next }
+      /^\+/ {
+        line = substr($0, 2)
+        while (match(line, /VETOR-PLACEHOLDER(\(#[0-9]+\))?/)) {
+          printf "%s\t%d\t%s\n", file, ln, substr(line, RSTART, RLENGTH)
+          line = substr(line, RSTART + RLENGTH)
+        }
+        ln++
+      }') || true
+    have_gh=1
+    command -v gh >/dev/null 2>&1 || have_gh=0
+    [ "$have_gh" -eq 0 ] && echo "AVISO: gh indisponível; checando só a forma do marcador (estado das issues não verificado)" >&2
+    ph_cache=" "
+    PH_RESULT=""
+    # Resultado em $PH_RESULT (OPEN|CLOSED|MISSING|UNKNOWN), sem subshell: o cache sobrevive entre
+    # chamadas e há no máximo 1 consulta gh por issue distinta.
+    ph_state() {
+      local n="$1" hit out
+      hit=$(printf '%s' "$ph_cache" | tr ' ' '\n' | grep -m1 "^$n=" || true)
+      if [ -n "$hit" ]; then PH_RESULT="${hit#*=}"; return; fi
+      if [ "$have_gh" -eq 0 ]; then PH_RESULT=UNKNOWN; return; fi
+      if out=$(gh issue view "$n" --json state -q .state 2>&1); then
+        out=$(printf '%s' "$out" | tr -d '[:space:]')
+      elif printf '%s' "$out" | grep -qi 'could not resolve\|not found'; then out=MISSING
+      else out=UNKNOWN; echo "AVISO: falha ao consultar #$n no gh; estado não verificado" >&2
+      fi
+      ph_cache="$ph_cache$n=$out "; PH_RESULT="$out"
+    }
+    while IFS=$'\t' read -r f l m; do
+      [ -z "$m" ] && continue
+      if ! [[ "$m" =~ ^VETOR-PLACEHOLDER\(#([0-9]+)\)$ ]]; then
+        rejects="$rejects  $f:$l marcador malformado '$m' (esperado VETOR-PLACEHOLDER(#<número>))"$'\n'
+        continue
+      fi
+      n="${BASH_REMATCH[1]}"
+      case ",$closes," in *",$n,"*) continue ;; esac  # coberto pela checagem da árvore
+      ph_state "$n"
+      case "$PH_RESULT" in
+        MISSING) rejects="$rejects  $f:$l issue #$n não existe"$'\n' ;;
+        CLOSED) rejects="$rejects  $f:$l issue #$n está fechada"$'\n' ;;
+      esac
+    done <<< "$added"
+    # 2. Marcadores na árvore rastreada que apontam para issues que este PR fecha
+    if [ -n "$closes" ]; then
+      alt=$(printf '%s' "$closes" | tr ',' '|')
+      # -z: "arquivo\0linha\0conteúdo\n", seguro para caminhos com ':'.
+      while IFS= read -r -d '' f && IFS= read -r -d '' l && IFS= read -r rest; do
+        n=$(printf '%s' "$rest" | grep -oE 'VETOR-PLACEHOLDER\(#[0-9]+\)' | grep -oE "[0-9]+" | grep -xE "$alt" | head -n 1)
+        rejects="$rejects  $f:$l marcador da issue #$n, que este PR fecha (remova o placeholder)"$'\n'
+      done < <(git grep -z -nIE "VETOR-PLACEHOLDER\(#($alt)\)" -- . "${ph_excl[@]}" 2>/dev/null || true)
+    fi
+    if [ -n "$rejects" ]; then
+      echo "FALHA: marcadores VETOR-PLACEHOLDER rejeitados:" >&2
+      printf '%s' "$rejects" >&2
       exit 1
     fi
     ;;

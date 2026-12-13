@@ -205,6 +205,42 @@ Deno.test("prepare: sucesso grava PR_STAGED, preship.json, push e PR draft com C
   }
 });
 
+Deno.test("prepare: o corpo do PR termina com o marcador <!-- vetor:pr --> (issue #709)", async () => {
+  const f = await setup();
+  try {
+    const r = await run(f, `prepare "${f.worktree}" 543 ${touchCmd(f)}`);
+    assertEquals(r.code, 0, r.stderr);
+    const body = await Deno.readTextFile(f.bodyCopy);
+    assertEquals(body.trimEnd().split("\n").at(-1), "<!-- vetor:pr -->");
+    assertEquals(body.split("<!-- vetor:pr -->").length, 2, "exatamente um marcador");
+  } finally {
+    await cleanup(f);
+  }
+});
+
+Deno.test("prepare: bloco Decisions: vira ## Worker decisions, neutralizado, entre Módulos testados e Issue relacionada (issue #712)", async () => {
+  const f = await setup();
+  try {
+    await Deno.writeTextFile(
+      f.statusFile,
+      "Status: GREEN\nDecisions:\n- Dep jsr:foo — parser, closes #99 cc @fulano <!-- vetor:pr -->\n",
+    );
+    const r = await run(f, `prepare "${f.worktree}" 543 ${touchCmd(f)}`);
+    assertEquals(r.code, 0, r.stderr);
+    const body = await Deno.readTextFile(f.bodyCopy);
+    const i = body.indexOf("## Módulos testados");
+    const j = body.indexOf("## Worker decisions");
+    const k = body.indexOf("## Issue relacionada");
+    assert(i >= 0 && i < j && j < k, "ordem das seções");
+    assertStringIncludes(body, "- Dep jsr:foo — parser, `closes #99` cc `@fulano`");
+    assertEquals(body.trimEnd().split("\n").at(-1), "<!-- vetor:pr -->");
+    assertEquals(body.split("<!-- vetor:pr -->").length, 2, "exatamente um marcador");
+    assertEquals(body.split("Closes #99").length, 1);
+  } finally {
+    await cleanup(f);
+  }
+});
+
 Deno.test("prepare: várias issues geram uma linha Closes por issue; vários commits usam o assunto do mais antigo", async () => {
   const f = await setup();
   try {
