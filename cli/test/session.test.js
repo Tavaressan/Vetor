@@ -288,8 +288,16 @@ test('timeout de segurança: filho que não sai leva SIGKILL e a limpeza ocorre'
   const sb = sandbox();
   const st = await heldSession(sb, { killTimeoutMs: 20 });
   const prev = process.exitCode;
+  // O timer de segurança do session.js usa unref (em produção o filho mantém o loop vivo). Com um
+  // filho falso nada segura o loop e o Node 22 cancela a promessa pendente: seguramos o loop aqui.
+  const keepAlive = setInterval(() => {}, 1000);
   st.proc.emit('SIGTERM');
-  const r = await st.p;
+  let r;
+  try {
+    r = await st.p;
+  } finally {
+    clearInterval(keepAlive);
+  }
   process.exitCode = prev;
   assert.deepEqual(st.child.killed, ['SIGTERM', 'SIGKILL']);
   assert.equal(fs.existsSync(st.dir), false);
