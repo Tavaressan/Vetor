@@ -208,33 +208,109 @@ test('temporários são gravados com modo 0600', async () => {
   assert.deepEqual(modes, [0o600, 0o600]);
 });
 
-test('sinal no pai repassa ao filho e remove o diretório temporário', async () => {
-  const sb = sandbox();
+async function heldSession(sb, extra = {}) {
   const proc = new EventEmitter();
-  let dir;
-  let child;
-  const p = session(sb.cwd, {
-    profile: 'blueprint',
-    home: sb.home,
-    env: sb.env,
-    log: capture().log,
-    proc,
+  const st = { proc, dir: null, child: null };
+  st.p = session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: capture().log, proc, ...extra,
     spawn: (cmd, args) => {
-      dir = path.dirname(args[1]);
-      child = fakeChild({ hold: true });
-      return child;
+      st.dir = path.dirname(args[1]);
+      st.child = fakeChild({ hold: true });
+      return st.child;
     },
   });
   await new Promise((r) => setImmediate(r));
-  assert.equal(fs.existsSync(dir), true);
+  return st;
+}
+const noLeak = (proc) => ['SIGHUP', 'SIGINT', 'SIGTERM'].every((s) => proc.listenerCount(s) === 0);
+
+test('SIGINT não é reenviado ao filho; a limpeza espera o exit dele', async () => {
+  const sb = sandbox();
+  const st = await heldSession(sb);
   const prev = process.exitCode;
-  proc.emit('SIGTERM');
-  const r = await p;
+  st.proc.emit('SIGINT');
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(st.child.killed, []);
+  assert.equal(fs.existsSync(st.dir), true);
+  st.child.emit('exit', null, 'SIGINT');
+  const r = await st.p;
   process.exitCode = prev;
-  assert.deepEqual(child.killed, ['SIGTERM']);
+  assert.equal(r.exitCode, 130);
+  assert.equal(fs.existsSync(st.dir), false);
+  assert.equal(noLeak(st.proc), true);
+});
+
+test('SIGTERM é reenviado e a limpeza só ocorre depois do exit do filho', async () => {
+  const sb = sandbox();
+  const st = await heldSession(sb);
+  const prev = process.exitCode;
+  st.proc.emit('SIGTERM');
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(st.child.killed, ['SIGTERM']);
+  assert.equal(fs.existsSync(st.dir), true);
+  st.child.emit('exit', null, 'SIGTERM');
+  const r = await st.p;
+  process.exitCode = prev;
   assert.equal(r.exitCode, 143);
-  assert.equal(fs.existsSync(dir), false);
-  assert.equal(proc.listenerCount('SIGTERM'), 0);
+  assert.equal(fs.existsSync(st.dir), false);
+  assert.equal(noLeak(st.proc), true);
+});
+
+test('SIGHUP é reenviado ao filho', async () => {
+  const sb = sandbox();
+  const st = await heldSession(sb);
+  const prev = process.exitCode;
+  st.proc.emit('SIGHUP');
+  assert.deepEqual(st.child.killed, ['SIGHUP']);
+  st.child.emit('exit', 0, null);
+  await st.p;
+  process.exitCode = prev;
+  assert.equal(noLeak(st.proc), true);
+});
+
+test('filho que sai com 0 após SIGTERM: o exit code é o do filho', async () => {
+  const sb = sandbox();
+  const st = await heldSession(sb);
+  const prev = process.exitCode;
+  process.exitCode = undefined;
+  st.proc.emit('SIGTERM');
+  assert.equal(process.exitCode, undefined);
+  st.child.emit('exit', 0, null);
+  const r = await st.p;
+  const after = process.exitCode;
+  process.exitCode = prev;
+  assert.equal(r.exitCode, 0);
+  assert.equal(r.ok, true);
+  assert.equal(after, undefined);
+});
+
+test('timeout de segurança: filho que não sai leva SIGKILL e a limpeza ocorre', async () => {
+  const sb = sandbox();
+  const st = await heldSession(sb, { killTimeoutMs: 20 });
+  const prev = process.exitCode;
+  st.proc.emit('SIGTERM');
+  const r = await st.p;
+  process.exitCode = prev;
+  assert.deepEqual(st.child.killed, ['SIGTERM', 'SIGKILL']);
+  assert.equal(fs.existsSync(st.dir), false);
+  assert.equal(r.exitCode, 137);
+  assert.equal(noLeak(st.proc), true);
+});
+
+test('sinal antes de existir filho encerra direto e sem vazamento de handlers', async () => {
+  const sb = sandbox();
+  const proc = new EventEmitter();
+  const prev = process.exitCode;
+  const r = await session(sb.cwd, {
+    profile: 'blueprint', home: sb.home, env: sb.env, log: capture().log, proc,
+    spawn: () => {
+      proc.emit('SIGTERM');
+      return fakeChild({ hold: true });
+    },
+  });
+  process.exitCode = prev;
+  assert.equal(r.exitCode, 143);
+  assert.equal(noLeak(proc), true);
 });
 
 test('filho morto por sinal sai com 128+n', async () => {

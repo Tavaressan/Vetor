@@ -217,13 +217,17 @@ async function session(cwd = process.cwd(), options = {}) {
     }
 
     return await new Promise((resolve) => {
+      const killTimeoutMs = options.killTimeoutMs ?? 5000;
+      const SIGKILL_NUM = 9;
       const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
       const handlers = {};
       let child;
       let settled = false;
+      let timer;
       const finish = (exitCode) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timer);
         for (const [sig, h] of Object.entries(handlers)) proc.removeListener(sig, h);
         cleanup();
         if (exitCode !== 0) process.exitCode = exitCode;
@@ -231,12 +235,32 @@ async function session(cwd = process.cwd(), options = {}) {
       };
       for (const [sig, num] of Object.entries(SIGNALS)) {
         handlers[sig] = () => {
-          try {
-            child?.kill(sig);
-          } catch {
-            // filho já encerrado
+          // Sem filho ainda: nada a esperar.
+          if (!child) {
+            finish(128 + num);
+            return;
           }
-          finish(128 + num);
+          // SIGINT (Ctrl-C no tty) já chega ao filho pelo grupo foreground: o pai só ignora,
+          // para não entregá-lo em dobro (duplo Ctrl-C = sair já no claude).
+          if (sig !== 'SIGINT') {
+            try {
+              child.kill(sig);
+            } catch {
+              // filho já encerrado
+            }
+          }
+          // O `exit` do filho chama finish; o timer garante a limpeza se ele não responder.
+          if (!timer) {
+            timer = setTimeout(() => {
+              try {
+                child.kill('SIGKILL');
+              } catch {
+                // filho já encerrado
+              }
+              finish(128 + SIGKILL_NUM);
+            }, killTimeoutMs);
+            timer.unref?.();
+          }
         };
         proc.on(sig, handlers[sig]);
       }
