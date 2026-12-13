@@ -3,6 +3,7 @@ import {
   type CheckResult,
   defaultExec,
   type Exec,
+  lookupIssueState,
   migrationFindings,
   renderMarkdown,
   runAudit,
@@ -177,4 +178,139 @@ Deno.test("guardian-audit CLI: exit 1 com achados e Markdown no --format md", as
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+Deno.test("guardian-audit: placeholders órfãos citam arquivo, linha, issue e estado, com 1 consulta por issue", async () => {
+  const root = await fixtureRepo();
+  try {
+    await Deno.writeTextFile(
+      `${root}/a.ts`,
+      "x\n// VETOR-PLACEHOLDER(#1) aberta\n// VETOR-PLACEHOLDER(#2) fechada\n// VETOR-PLACEHOLDER(#2) de novo\n",
+    );
+    await Deno.writeTextFile(
+      `${root}/b.md`,
+      "VETOR-PLACEHOLDER(#3) nao planejada\nVETOR-PLACEHOLDER(#4) some\n",
+    );
+    await git(["add", "a.ts", "b.md"], root);
+    await git(["commit", "-q", "-m", "ph"], root);
+    const queried: string[] = [];
+    const states: Record<string, string> = {
+      "1": '{"state":"OPEN","stateReason":""}',
+      "2": '{"state":"CLOSED","stateReason":"COMPLETED"}',
+      "3": '{"state":"CLOSED","stateReason":"NOT_PLANNED"}',
+    };
+    const exec: Exec = (command, args, cwd) => {
+      if (command === "gh" && args[0] === "auth") return Promise.resolve({ code: 0, stdout: "" });
+      if (command === "gh" && args[0] === "issue") {
+        queried.push(args[2]);
+        const s = states[args[2]];
+        return Promise.resolve(
+          s ? { code: 0, stdout: s } : {
+            code: 1,
+            stdout: "",
+            stderr: "GraphQL: Could not resolve to an Issue with the number of 4.",
+          },
+        );
+      }
+      return execWith({})(command, args, cwd);
+    };
+    const r = byId(await runAudit(root, exec), "orphan-placeholders");
+    assertEquals(r.status, "finding");
+    assertEquals(queried.sort(), ["1", "2", "3", "4"]);
+    const msgs = r.findings.map((f) => `${f.path}|${f.message}`).sort();
+    assertEquals(msgs.length, 4);
+    assert(msgs.some((m) => m.includes("a.ts:3") && m.includes("#2") && m.includes("closed")));
+    assert(msgs.some((m) => m.includes("b.md:1") && m.includes("#3") && m.includes("not planned")));
+    assert(msgs.some((m) => m.includes("b.md:2") && m.includes("#4") && m.includes("nonexistent")));
+    assert(!msgs.some((m) => m.includes("#1")));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("guardian-audit: placeholders sem gh autenticado ficam skipped", async () => {
+  const root = await fixtureRepo();
+  try {
+    const r = byId(await runAudit(root, execWith({})), "orphan-placeholders");
+    assertEquals(r.status, "skipped");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+function placeholderExec(
+  gh: (issue: string) => { code: number; stdout: string; stderr?: string },
+): Exec {
+  return (command, args, cwd) => {
+    if (command === "gh" && args[0] === "auth") return Promise.resolve({ code: 0, stdout: "" });
+    if (command === "gh" && args[0] === "issue") return Promise.resolve(gh(args[2]));
+    return execWith({})(command, args, cwd);
+  };
+}
+
+Deno.test("guardian-audit: falha ambígua do gh não vira finding de issue inexistente", async () => {
+  const root = await fixtureRepo();
+  try {
+    await Deno.writeTextFile(
+      `${root}/a.ts`,
+      "// VETOR-PLACEHOLDER(#7) x\n// VETOR-PLACEHOLDER(#8) y\n",
+    );
+    await git(["add", "a.ts"], root);
+    await git(["commit", "-q", "-m", "ph"], root);
+    const exec = placeholderExec((n) =>
+      n === "7"
+        ? { code: 1, stdout: "", stderr: "error connecting to api.github.com" }
+        : { code: 0, stdout: '{"state":"OPEN"}' }
+    );
+    const r = byId(await runAudit(root, exec), "orphan-placeholders");
+    assertEquals(r.findings.length, 0);
+    assert(r.detail?.includes("não verificad"));
+    // todas as consultas falham => skipped
+    const all = placeholderExec(() => ({ code: 1, stdout: "", stderr: "timeout" }));
+    assertEquals(byId(await runAudit(root, all), "orphan-placeholders").status, "skipped");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("guardian-audit: caminho com ':' não é fatiado", async () => {
+  const root = await fixtureRepo();
+  try {
+    await Deno.mkdir(`${root}/d:e`, { recursive: true });
+    await Deno.writeTextFile(`${root}/d:e/a.ts`, "x\n// VETOR-PLACEHOLDER(#9) y\n");
+    await git(["add", "."], root);
+    await git(["commit", "-q", "-m", "ph"], root);
+    const exec = placeholderExec(() => ({ code: 0, stdout: '{"state":"CLOSED"}' }));
+    const r = byId(await runAudit(root, exec), "orphan-placeholders");
+    assertEquals(r.findings.length, 1);
+    assertEquals(r.findings[0].path, "d:e/a.ts");
+    assert(r.findings[0].message.includes("d:e/a.ts:2"));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("guardian-audit: lookupIssueState classifica estados e falhas", async () => {
+  const mk = (r: { code: number; stdout: string; stderr?: string }): Exec => () =>
+    Promise.resolve(r);
+  const st = (r: { code: number; stdout: string; stderr?: string }) =>
+    lookupIssueState("1", mk(r), ".");
+  assertEquals(await st({ code: 0, stdout: '{"state":"OPEN"}' }), "open");
+  assertEquals(await st({ code: 0, stdout: '{"state":"CLOSED"}' }), "closed");
+  assertEquals(
+    await st({ code: 0, stdout: '{"state":"CLOSED","stateReason":"NOT_PLANNED"}' }),
+    "closed (not planned)",
+  );
+  assertEquals(
+    await st({
+      code: 1,
+      stdout: "",
+      stderr: "GraphQL: Could not resolve to an Issue with the number of 4.",
+    }),
+    "nonexistent",
+  );
+  assertEquals(await st({ code: 1, stdout: "", stderr: "rate limit exceeded" }), "unknown");
+  assertEquals(await st({ code: 1, stdout: "" }), "unknown");
+  assertEquals(await st({ code: 0, stdout: "<html>" }), "unknown");
+  assertEquals(await st({ code: 0, stdout: "" }), "unknown");
 });

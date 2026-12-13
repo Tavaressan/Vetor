@@ -1189,6 +1189,58 @@ Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707",
   }
 });
 
+// --- placeholder-list: exclusões compartilhadas com placeholder-scan (issue #713) -----------------
+
+Deno.test("placeholder-list omite arquivos excluídos e lista marcador em arquivo comum — issue #713", async () => {
+  const repo = await phRepo("");
+  try {
+    const excluded = [
+      "skills/shared/references/placeholder-marker.md",
+      "scripts/tests/guardian-audit_test.ts",
+      "docs/specs/skeleton-first-tracked-placeholders.md",
+    ];
+    for (const f of [...excluded, "docs/specs/outra.md"]) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "."], repo);
+    const o = await new Deno.Command("bash", {
+      args: [SCRIPT, "placeholder-list"],
+      cwd: repo,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const out = new TextDecoder().decode(o.stdout);
+    assertEquals(o.code, 0, new TextDecoder().decode(o.stderr));
+    assertStringIncludes(out, "docs/specs/outra.md\t1\t13");
+    for (const f of excluded) {
+      assertEquals(out.includes(f), false, `${f} deveria estar excluído:\n${out}`);
+    }
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan não reprova marcador real em arquivo excluído — issue #713", async () => {
+  const repo = await phRepo("");
+  try {
+    for (
+      const f of [
+        "skills/shared/references/placeholder-marker.md",
+        "scripts/tests/guardian-audit_test.ts",
+      ]
+    ) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "-N", "."], repo);
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" }, "--closes", "13");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
 // --- decisions: bloco `Decisions:` do status file GREEN (issue #712, RF-03) ---
 
 async function runDecisions(

@@ -15,7 +15,7 @@ export type Exec = (
   command: string,
   args: string[],
   cwd: string,
-) => Promise<{ code: number; stdout: string }>;
+) => Promise<{ code: number; stdout: string; stderr?: string }>;
 
 export interface Fix {
   kind:
@@ -56,9 +56,13 @@ const STALE_PRACTICES_DAYS = 90;
 
 export const defaultExec: Exec = async (command, args, cwd) => {
   try {
-    const out = await new Deno.Command(command, { args, cwd, stdout: "piped", stderr: "null" })
+    const out = await new Deno.Command(command, { args, cwd, stdout: "piped", stderr: "piped" })
       .output();
-    return { code: out.code, stdout: new TextDecoder().decode(out.stdout) };
+    return {
+      code: out.code,
+      stdout: new TextDecoder().decode(out.stdout),
+      stderr: new TextDecoder().decode(out.stderr),
+    };
   } catch {
     return { code: 127, stdout: "" };
   }
@@ -307,6 +311,64 @@ async function checkDependabot(root: string, exec: Exec): Promise<CheckResult> {
   return result("dependabot", name, findings, `${prs.length} PRs abertos`);
 }
 
+type IssueState = "open" | "closed" | "closed (not planned)" | "nonexistent" | "unknown";
+
+/** Estado de uma issue via gh; falha ambígua (rede, rate limit, saída ilegível) é `unknown`. */
+export async function lookupIssueState(
+  issue: string,
+  exec: Exec,
+  root: string,
+): Promise<IssueState> {
+  const out = await exec("gh", ["issue", "view", issue, "--json", "state,stateReason"], root);
+  if (out.code !== 0) {
+    return /could not resolve|not found/i.test(out.stderr ?? "") ? "nonexistent" : "unknown";
+  }
+  try {
+    const data = JSON.parse(out.stdout) as { state?: string; stateReason?: string };
+    if (data.state === "OPEN") return "open";
+    if (data.state === "CLOSED") {
+      return data.stateReason === "NOT_PLANNED" ? "closed (not planned)" : "closed";
+    }
+  } catch { /* saída ilegível */ }
+  return "unknown";
+}
+
+/**
+ * Marcadores `VETOR-PLACEHOLDER(#N)` (#713, RF-04) de issue fechada ou inexistente; 1 consulta gh por
+ * issue. A lista de marcadores (e as exclusões) vem de `vetor-checks.sh placeholder-list`.
+ */
+async function checkOrphanPlaceholders(root: string, exec: Exec): Promise<CheckResult> {
+  const id = "orphan-placeholders";
+  const name = "Placeholders órfãos (VETOR-PLACEHOLDER)";
+  const auth = await exec("gh", ["auth", "status"], root);
+  if (auth.code !== 0) return skipped(id, name, "gh indisponível ou não autenticado");
+  const list = await exec("bash", [checksScript, "placeholder-list"], root);
+  const hits: Array<{ path: string; line: string; issue: string }> = [];
+  for (const entry of list.stdout.split("\n")) {
+    const [path, line, issue] = entry.split("\t");
+    if (path && line && issue) hits.push({ path, line, issue });
+  }
+  const states = new Map<string, IssueState>();
+  for (const issue of new Set(hits.map((h) => h.issue))) {
+    states.set(issue, await lookupIssueState(issue, exec, root));
+  }
+  const unknown = [...states.values()].filter((s) => s === "unknown").length;
+  if (states.size > 0 && unknown === states.size) {
+    return skipped(id, name, "todas as consultas ao gh falharam; estado não verificado");
+  }
+  const findings = hits
+    .filter((h) => {
+      const s = states.get(h.issue);
+      return s !== "open" && s !== "unknown";
+    })
+    .map((h) => ({
+      message: `${h.path}:${h.line} marcador da issue #${h.issue} (${states.get(h.issue)})`,
+      path: h.path,
+    }));
+  const note = unknown > 0 ? `; ${unknown} issues com estado não verificado` : "";
+  return result(id, name, findings, `${hits.length} marcadores, ${states.size} issues${note}`);
+}
+
 async function checkDocker(root: string, exec: Exec): Promise<CheckResult> {
   const name = "Containers Docker do projeto";
   const project = (root.split("/").pop() ?? "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -412,6 +474,11 @@ export async function runAudit(
     await safely("worktree-audit", "Auditoria de worktrees", () => checkWorktreeAudit(root, exec)),
     await safely("orphan-status", "Status files órfãos", () => checkOrphanStatus(root, exec)),
     await safely("dependabot", "Dependabot", () => checkDependabot(root, exec)),
+    await safely(
+      "orphan-placeholders",
+      "Placeholders órfãos (VETOR-PLACEHOLDER)",
+      () => checkOrphanPlaceholders(root, exec),
+    ),
     await safely("docker", "Containers Docker", () => checkDocker(root, exec)),
     await safely(
       "architectural-risk",
