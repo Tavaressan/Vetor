@@ -97,7 +97,8 @@ Move the detection of overlap between groups of the same wave forward to Phase 2
 - [ ] **File intersection:** the groups are merged. The group with the oldest issue stays as Lead and the other group's issues become Sequential. Action: `Merged with <slug> (owns: <file>)`.
 - [ ] **Merge that would exceed 4 issues in one group:** instead of merging, the newer group moves to the next wave. Action: `Deferred to O_<i+1> (owns: <file> with <slug>)`.
 - [ ] **Module-only intersection, no shared file:** the groups stay parallel, with the note `⚠️ same module as <slug>` in the Action.
-- [ ] **Intersection only through the catch-all module:** no action and no note.
+- [ ] **Intersection only through the catch-all module:** no action and no note. It still appears in `overlaps` with `kind: "catch-all"`, but it does not count toward the CLI exit 1: the catch-all groups everything without an owner, so treating it as a conflict would serialize the whole plan with no real signal.
+- [ ] **Re-comparison of deferred groups:** after a deferral, the groups of the destination wave are compared again (fixed-point loop). A deferred group that collides by file with a group already in the destination wave is merged or deferred again; the loop ends when a pass produces no merge or deferral (bounded by an iteration cap), and `N_rec` is computed over the final result.
 - [ ] After merges and deferrals, the ceiling recommendation `N_rec` is recomputed over the resulting waves.
 - [ ] In `--headless`, the resolution is the same, with no question. The rationale goes to the report.
 
