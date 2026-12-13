@@ -195,3 +195,25 @@ Deno.test("invariante: o retro do vetor-maintainer não depende de arquivos do p
     "retro deve ser autossuficiente",
   );
 });
+
+// Issue #715: o coordinator aplica o mapa de ownership na Fase 2 e o relatório mede a precisão.
+Deno.test("invariante: coordinator chama plan-ownership na Fase 2 e o relatório registra a precisão", () => {
+  const pkg = bundle("coordinator");
+  for (
+    const needle of [
+      "plan-ownership.ts",
+      "ownership map unavailable",
+      "Merged with <slug> (owns: <file>)",
+      "Deferred to O_<i+1> (owns: <file> with <slug>)",
+      "same module as <slug>",
+      "só por arquivos (module-test-map.md ausente)",
+      "resolution.actions",
+      "reaplique a regra de ondas",
+    ]
+  ) assert(pkg.includes(needle), `faltou: ${needle}`);
+  assertMatch(pkg, /ainda não despachados/);
+  assertMatch(pkg, /N_rec[^\n]*recalcula/i);
+  const report = read("skills/shared/references/issue-coordinator-report.md");
+  assertMatch(report, /Ownership:/);
+  assert(report.includes("check-disjoint"));
+});

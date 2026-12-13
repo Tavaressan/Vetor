@@ -33,6 +33,10 @@ Review queue: <n> (início da sessão: <n0>, variação: <+/-d>)
 variação desde o início da sessão (valor da Fase 2). `⚠️ review queue unavailable` ou "fila incompleta"
 entram no relatório como vierem.
 
+**Precisão do ownership (RF-04).** Quando a Fase 6 roda `check-disjoint` por onda, acrescente uma linha por onda:
+`Ownership: O_<i> previstas <p>, reais <r>, não previstas <k>`. Cada interseção real não prevista lista seus arquivos
+(para calibrar a extração). Sem mapa de ownership no plano (`⚠️ ownership map unavailable`), escreva `Ownership: sem previsão`.
+
 **Ejeções.** Em qualquer modo, cada `EJECTED` traz em "Detalhes": o gatilho
 (`FAILED_MAX_ITERATIONS` ou bloqueio sem resposta), se o comentário diagnóstico foi publicado, a label
 `needs-human` (aplicada, ou o motivo de não ter sido: inexistente no repositório ou falha de
