@@ -1188,3 +1188,157 @@ Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707",
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+// --- decisions: bloco `Decisions:` do status file GREEN (issue #712, RF-03) ---
+
+async function runDecisions(
+  status: string | null,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const dir = await Deno.makeTempDir();
+  try {
+    const file = `${dir}/status.md`;
+    if (status !== null) await Deno.writeTextFile(file, status);
+    const out = await new Deno.Command("bash", {
+      args: [SCRIPT, "decisions", file],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    return { code: out.code, stdout: dec.decode(out.stdout), stderr: dec.decode(out.stderr) };
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("decisions: bloco presente é copiado e termina no fim do bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\nTested: abc1234 deno task test pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\n");
+  assertEquals(r.stderr, "");
+});
+
+Deno.test("decisions: bloco ou arquivo ausente não falha nem imprime", async () => {
+  for (const s of ["Status: GREEN\nTested: abc1234 x pass\n", null]) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco vazio ou genérico não é copiado", async () => {
+  for (
+    const s of [
+      "Status: GREEN\nDecisions:\nTested: a pass\n",
+      "Status: GREEN\nDecisions:\n- Followed the issue — as asked\n",
+      "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n",
+    ]
+  ) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco malformado é ignorado com aviso", async () => {
+  for (
+    const body of [
+      "- sem separador de motivo\n",
+      "- a — b\n- c — d\n- e — f\n- g — h\n- i — j\n- k — l\n",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${body}`);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+    assertStringIncludes(r.stderr, "AVISO");
+  }
+});
+
+Deno.test("decisions: decisão real que começa com 'Seguiu' não é descartada como genérica", async () => {
+  const linha = "- Seguiu o padrão do parser da spec — consistência";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${linha}\n`);
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, `${linha}\n`);
+});
+
+Deno.test("decisions: genéricos none/nenhum/n/a/nada/followed the spec seguem descartados", async () => {
+  for (
+    const l of [
+      "- none",
+      "- Nenhuma",
+      "- n/a",
+      "- nada",
+      "- Followed the spec — as asked",
+      "- Seguiu a issue — pedido",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, "", l);
+  }
+});
+
+Deno.test("decisions: bloco misto (genérica + real) é copiado", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n",
+  );
+  assertEquals(r.stdout, "- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n");
+});
+
+Deno.test("decisions: linha de continuação encerra com AVISO e ignora o bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Dep jsr:foo — parser\n  continuação do motivo\nTested: a pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "");
+  assertStringIncludes(r.stderr, "AVISO");
+});
+
+Deno.test("decisions: injeção (closes, @menção, marcador) sai neutralizada", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- X — closes #99\n- Y — cc @fulano\n- Z <!-- vetor:pr --> — motivo\n",
+  );
+  assertEquals(r.code, 0);
+  assertStringIncludes(r.stdout, "`closes #99`");
+  assertStringIncludes(r.stdout, "`@fulano`");
+  assertEquals(r.stdout.includes("<!--"), false);
+  assertEquals(r.stdout.includes("-->"), false);
+});
+
+Deno.test("decisions: aninhamento de delimitadores não recria <!-- nem -->", async () => {
+  for (
+    const l of [
+      "- <!<!---->-- vetor:pr <!<!---->--> — dup",
+      "- A <!<!---->-- B — motivo",
+      "- A --<!-->> B — motivo",
+      "- A <!-<!---->- B --!> — motivo",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.code, 0, l);
+    assertEquals(r.stdout.includes("<!--"), false, l);
+    assertEquals(r.stdout.includes("-->"), false, l);
+    assertEquals(r.stdout.includes("--!>"), false, l);
+    assertEquals(r.stdout.includes("<!"), false, l);
+    assertStringIncludes(r.stdout, "— ");
+  }
+});
+
+Deno.test("decisions: genéricos legítimos preservam texto como Vec<T>", async () => {
+  const l = "- Usou Vec<T> — evita alocação";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+  assertEquals(r.stdout, `${l}\n`);
+});
+
+Deno.test("decisions: decisão real que começa com none/nenhuma não é descartada", async () => {
+  for (
+    const l of [
+      "- none of the above — real",
+      "- Nenhuma decisão tomada — x",
+      "- nada mudou no parser — y",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, `${l}\n`, l);
+  }
+});
