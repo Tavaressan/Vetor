@@ -206,6 +206,9 @@ Deno.test("invariante: coordinator chama plan-ownership na Fase 2 e o relatório
       "Merged with <slug> (owns: <file>)",
       "Deferred to O_<i+1> (owns: <file> with <slug>)",
       "same module as <slug>",
+      "só por arquivos (module-test-map.md ausente)",
+      "resolution.actions",
+      "reaplique a regra de ondas",
     ]
   ) assert(pkg.includes(needle), `faltou: ${needle}`);
   assertMatch(pkg, /ainda não despachados/);
