@@ -285,17 +285,17 @@ _(Se tipo e/ou módulo não existirem no repositório, omita o label corresponde
 omita a flag `--label` inteira)._
 
 **Lote estruturado (só se aprovado):** crie o esqueleto e depois os refinamentos, todos com o
-rodapé. Preencha os `#N` dos placeholders no esqueleto (`gh issue edit --body-file`). Para cada
-refinamento, registre a dependência nativa:
+rodapé. Preencha os `#N` dos placeholders reescrevendo o corpo completo do esqueleto, rodapé
+incluído (`gh issue edit --body-file`). Para cada refinamento, registre a dependência nativa:
 
 ```bash
 gh api repos/{owner}/{repo}/issues/<refinamento>/dependencies/blocked_by -F issue_id=<id do esqueleto>
 ```
 
 `issue_id` é o `id` da issue (`gh api repos/{owner}/{repo}/issues/<esqueleto> --jq .id`), não o
-número. Se a API falhar, acrescente ao corpo do refinamento, antes do rodapé, a linha
-`Blocked by #<esqueleto>`, que `coordinator/references/waves.md` já reconhece. Sem estrutura, nada
-disso se aplica.
+número. Se a API falhar, edite o corpo do refinamento já publicado e insira `Blocked by
+#<esqueleto>` antes do rodapé, que toda reedição preserva; `coordinator/references/waves.md` já a
+reconhece. Sem estrutura, nada disso se aplica.
 
 #### 6.c — Confirmação
 
