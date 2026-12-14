@@ -1501,3 +1501,35 @@ Deno.test("decisions: decisão real que começa com none/nenhuma não é descart
     assertEquals(r.stdout, `${l}\n`, l);
   }
 });
+
+// --- scans fail when git diff cannot compute the diff (issue #759) --------------------------------
+
+Deno.test("placeholder-scan falha com base inexistente e cita a ref — issue #759", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.writeTextFile(`${repo}/app.ts`, "export const a = 1;\n");
+    await git(["add", "app.ts"], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    const r = await runVetorChecks(repo, "placeholder-scan", "no-such-base");
+    assertEquals(r.code, 1, r.stderr);
+    assertStringIncludes(r.stderr, "FAILED:");
+    assertStringIncludes(r.stderr, "no-such-base");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("debug-scan falha com base inexistente e cita a ref — issue #759", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.writeTextFile(`${repo}/app.ts`, "export const a = 1;\n");
+    await git(["add", "app.ts"], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    const r = await runVetorChecks(repo, "debug-scan", "no-such-base");
+    assertEquals(r.code, 1, r.stderr);
+    assertStringIncludes(r.stderr, "FAILED:");
+    assertStringIncludes(r.stderr, "no-such-base");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
