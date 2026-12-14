@@ -11,6 +11,11 @@
 //     (corpo da Spec lido via stdin)
 //   deno run -A scripts/knowledge-doc.ts update-spec --slug <slug> [--status <status>] [--root <dir>]
 //     (corpo da Spec lido via stdin — escolha "update" do fluxo de overwrite, issue #219)
+//   deno run -A scripts/knowledge-doc.ts create-doc --type <type> --slug <slug> --project <projeto>
+//     [--status <status>] [--root <dir>] [--link <path>]   (same as create-spec for any type,
+//     e.g. blueprint -> docs/blueprints/<slug>.md; never overwrites; body via stdin)
+//   deno run -A scripts/knowledge-doc.ts update-doc --type <type> --slug <slug> [--status <status>]
+//     [--root <dir>]   (body via stdin; fails when the document does not exist)
 //   deno run -A scripts/knowledge-doc.ts find <identidade> [--root <dir>]
 //
 // `status` nunca instancia um provider — apenas reporta se a Skill deve usá-lo (ver
@@ -90,14 +95,21 @@ async function run(command: string, rest: string[]) {
       console.log(JSON.stringify(results));
       break;
     }
-    case "create-spec": {
+    case "create-spec":
+    case "create-doc": {
+      // create-spec is create-doc with type "spec"; create-doc takes --type (e.g. blueprint, #724).
+      const type = command === "create-spec" ? "spec" : flagValue(rest, "--type");
+      if (!type) {
+        console.error("ERRO: create-doc exige --type.");
+        Deno.exit(1);
+      }
       const slugArg = flagValue(rest, "--slug");
       const project = flagValue(rest, "--project");
       const status = flagValue(rest, "--status") ?? "draft";
       const root = flagValue(rest, "--root") ?? "docs";
       const linkArg = flagValue(rest, "--link");
       if (!slugArg || !project) {
-        console.error("ERRO: create-spec exige --slug e --project.");
+        console.error(`ERRO: ${command} exige --slug e --project.`);
         Deno.exit(1);
       }
       // Sempre normalizado via slugify — nunca usa o argumento literal. Sem isso, um --slug com
@@ -111,7 +123,7 @@ async function run(command: string, rest: string[]) {
       const provider = new FilesystemKnowledgeProvider(root);
       const body = await readStdin();
       const { identity, path } = await createDocument(provider, {
-        type: "spec",
+        type,
         slug,
         project,
         status,
@@ -136,12 +148,18 @@ async function run(command: string, rest: string[]) {
       console.log(JSON.stringify({ identity, path }));
       break;
     }
-    case "update-spec": {
+    case "update-spec":
+    case "update-doc": {
+      const type = command === "update-spec" ? "spec" : flagValue(rest, "--type");
+      if (!type) {
+        console.error("ERRO: update-doc exige --type.");
+        Deno.exit(1);
+      }
       const slugArg = flagValue(rest, "--slug");
       const status = flagValue(rest, "--status");
       const root = flagValue(rest, "--root") ?? "docs";
       if (!slugArg) {
-        console.error("ERRO: update-spec exige --slug.");
+        console.error(`ERRO: ${command} exige --slug.`);
         Deno.exit(1);
       }
       const slug = slugify(slugArg);
@@ -152,7 +170,7 @@ async function run(command: string, rest: string[]) {
       const provider = new FilesystemKnowledgeProvider(root);
       const body = await readStdin();
       const { identity, path } = await updateDocument(provider, {
-        type: "spec",
+        type,
         slug,
         status,
         body,
@@ -174,7 +192,7 @@ async function run(command: string, rest: string[]) {
     }
     default:
       console.error(
-        "Uso: knowledge-doc.ts <status|search-specs|create-spec|update-spec|find> ... (ver comentário no topo do arquivo)",
+        "Uso: knowledge-doc.ts <status|search-specs|create-spec|update-spec|create-doc|update-doc|find> ... (ver comentário no topo do arquivo)",
       );
       Deno.exit(1);
   }
