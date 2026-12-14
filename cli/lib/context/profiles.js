@@ -13,6 +13,7 @@ const BUILTIN_PROFILES = {
     name: 'blueprint',
     mcpServers: [],
     plugins: ['vetor@vetor'],
+    pluginMcpServers: [],
     claudeAiConnectors: false,
     claudeAiSyncedSkills: false,
     claudeAiSyncedPlugins: false,
@@ -23,6 +24,7 @@ const BUILTIN_PROFILES = {
     name: 'dev',
     mcpServers: [],
     plugins: ['vetor@vetor', 'context7@claude-plugins-official', 'chrome-devtools-mcp@claude-plugins-official'],
+    pluginMcpServers: ['context7', 'chrome-devtools'],
     claudeAiConnectors: false,
     claudeAiSyncedSkills: false,
     claudeAiSyncedPlugins: false,
@@ -92,6 +94,20 @@ function installedPlugins({ home, cwd }) {
   return [...names];
 }
 
+/**
+ * Plugins efetivamente habilitados no projeto (somente leitura): `enabledPlugins` do usuário,
+ * sobrescrito pelo de `.claude/settings.json` e `.claude/settings.local.json`; só conta `true`.
+ */
+function enabledPlugins({ home, cwd }) {
+  const files = [
+    path.join(home, '.claude', 'settings.json'),
+    ...(cwd ? [path.join(cwd, '.claude', 'settings.json'), path.join(cwd, '.claude', 'settings.local.json')] : []),
+  ];
+  const state = {};
+  for (const f of files) Object.assign(state, readJson(f).enabledPlugins ?? {});
+  return Object.keys(state).filter((id) => state[id] === true);
+}
+
 /** Definições de servidores MCP (.mcp.json do projeto, ~/.claude.json) mantidos pelo perfil. */
 function profileMcpServers(profile, { cwd, home }) {
   if (!Array.isArray(profile.mcpServers)) return null;
@@ -131,4 +147,4 @@ function validateProfile(profile, { servers = [], plugins = [] }) {
   return warnings;
 }
 
-module.exports = { BUILTIN_PROFILES, loadProfile, listProfiles, profileSettings, validateProfile, installedPlugins, profileMcpServers };
+module.exports = { BUILTIN_PROFILES, loadProfile, listProfiles, profileSettings, validateProfile, installedPlugins, enabledPlugins, profileMcpServers };

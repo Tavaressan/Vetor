@@ -10,6 +10,7 @@ const {
   listProfiles,
   profileSettings,
   installedPlugins,
+  enabledPlugins,
   profileMcpServers,
 } = require('../context/profiles.js');
 
@@ -122,8 +123,12 @@ function pluginMcpServers(root) {
   return expand(servers);
 }
 
-/** Servidores dos plugins mantidos, por plugin (a ordem preserva a precedência: o último vence). */
-function keptPluginServers(plugins, home, warnings) {
+/**
+ * Servidores dos plugins mantidos, por plugin (a ordem preserva a precedência: o último vence).
+ * Só plugins habilitados no projeto contribuem (uma sessão normal não carregaria os outros);
+ * `allowed` é a lista `pluginMcpServers` do perfil (null = todos os servidores do plugin).
+ */
+function keptPluginServers(plugins, home, warnings, { enabled, allowed }) {
   const out = [];
   for (const id of plugins) {
     const root = installPaths(id, home).find((p) => fs.existsSync(p));
@@ -131,7 +136,15 @@ function keptPluginServers(plugins, home, warnings) {
       warnings.push(`Plugin "${id}" is not installed; its MCP servers were not added`);
       continue;
     }
-    out.push([id, pluginMcpServers(root)]);
+    if (!enabled.includes(id)) {
+      warnings.push(`Plugin "${id}" is not enabled for this project; its MCP servers were not added`);
+      continue;
+    }
+    const servers = pluginMcpServers(root);
+    out.push([
+      id,
+      Array.isArray(allowed) ? Object.fromEntries(Object.entries(servers).filter(([k]) => allowed.includes(k))) : servers,
+    ]);
   }
   return out;
 }
@@ -144,18 +157,20 @@ function keptPluginServers(plugins, home, warnings) {
 function mergeServers(profileServers, pluginServers, warnings) {
   const merged = {};
   const owner = {};
-  const add = (label, servers) => {
+  const sources = {};
+  const add = (label, servers, source) => {
     for (const [key, def] of Object.entries(servers)) {
       if (Object.hasOwn(merged, key)) {
         warnings.push(`MCP server "${key}" defined by both ${owner[key]} and ${label}; ${label} wins`);
       }
       merged[key] = def;
       owner[key] = label;
+      sources[key] = source;
     }
   };
-  add('the profile/user config', profileServers ?? {});
-  for (const [id, servers] of pluginServers) add(`plugin ${id}`, servers);
-  return merged;
+  add('the profile/user config', profileServers ?? {}, 'user config');
+  for (const [id, servers] of pluginServers) add(`plugin ${id}`, servers, `plugin ${id}`);
+  return { merged, sources };
 }
 
 /** Máscara os VALORES de env/headers (segredos) mantendo chaves e estrutura; só para exibição. */
@@ -225,13 +240,15 @@ async function session(cwd = process.cwd(), options = {}) {
 
   const settingsObj = profileSettings(effective, { installed: installedPlugins({ home, cwd }) });
   const profileServers = profileMcpServers(effective, { cwd, home });
-  const mcpObj = {
-    mcpServers: mergeServers(
-      profileServers,
-      keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings),
-      warnings,
-    ),
-  };
+  const { merged, sources: serverSources } = mergeServers(
+    profileServers,
+    keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings, {
+      enabled: enabledPlugins({ home, cwd }),
+      allowed: effective.pluginMcpServers,
+    }),
+    warnings,
+  );
+  const mcpObj = { mcpServers: merged };
 
   // Perfil versionado no repositório que repassa servidores do .mcp.json do projeto sem o prompt
   // de aprovação de MCP do projeto do Claude Code.
@@ -287,7 +304,11 @@ async function session(cwd = process.cwd(), options = {}) {
       log(JSON.stringify(settingsObj, null, 2));
       log(`--- ${mcp} (env/headers values masked)`);
       log(JSON.stringify(masked, null, 2));
-      return { ok: true, dryRun: true, settings: settingsObj, mcp: masked };
+      const servers = Object.keys(merged).map((n) => ({ name: n, source: serverSources[n] }));
+      log('--- Kept MCP servers');
+      if (servers.length === 0) log('(none)');
+      for (const s of servers) log(`${s.name} (${s.source})`);
+      return { ok: true, dryRun: true, settings: settingsObj, mcp: masked, servers };
     }
 
     return await new Promise((resolve) => {

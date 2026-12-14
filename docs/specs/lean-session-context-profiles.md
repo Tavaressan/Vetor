@@ -34,6 +34,8 @@ Give Vetor an automatic way to open Claude Code sessions with only what the task
   | No claude.ai connectors | 12.8k to 13.5k |
   | No connectors, plugins, synced, bundled or user skills | 11.6k to 12.3k |
 
+  With deferred loading (Claude Code 2.1.341), most connector tools are not sent each turn: `/context` reports them as `MCP tools (deferred)` (147.1k on the test machine) and leaves them out of the total (16.8k). The 2026-12-12 per-connector measurements counted those schemas and overstated what a connector costs per turn. What a connector still costs every turn is its server instructions plus the few tools that are not deferred. `vetor context` therefore shows `Tokens` (loaded each turn) and `Deferred` (on demand) separately, and only the loaded part counts as removable.
+
   Connectors account for about 4k (3.3k of server instructions and 0.7k of loaded tools). The skill list has a ceiling of ~10k, the same on Haiku, Sonnet and Opus: turning off some skills does not reduce the total, because the remaining descriptions stop being truncated. With few tools, tool search stops deferring the system tools, which then take 8.7k even with `ENABLE_TOOL_SEARCH=true`. That is why the floor stays near 12k and the gain beyond connectors is ~1k. The list of deferred tool names, injected in the first message, does not show in `/context` without history and was not measured.
 - **What Vetor already has:** `wiki/MCPs.md` documents the plugin's three MCPs and the use of `disabledMcpjsonServers` in its own repository; the CLI (`cli/lib/router.js`) has `install`, `update`, `status`, `doctor` and `uninstall`; the `SessionStart` hook runs `scripts/session-check.sh`.
 - **Technical limit:** a session already open does not unload MCPs or skills. The reduction has to happen at startup, so the automatic part is choosing and assembling the profile and relaunching, not "turning off live".
@@ -86,8 +88,8 @@ Give Vetor an automatic way to open Claude Code sessions with only what the task
 
 **Acceptance Criteria:**
 
-- [ ] The profile declares: kept MCP servers (becomes `--mcp-config` with `--strict-mcp-config`), kept plugins (the others get `false` in `enabledPlugins`, including `@synced` ones), claude.ai connectors (`disableClaudeAiConnectors`), synced skills and plugins (`syncClaudeAiSkills`, `syncClaudeAiPlugins`), bundled skills (`disableBundledSkills`) and `skillOverrides` for user skills.
-- [ ] Ready-made profiles: `blueprint` (only the Vetor plugin, no connectors and no other plugins), `dev` (Vetor, `context7` and `chrome-devtools`) and `full` (nothing off, for comparison).
+- [ ] The profile declares: which MCP servers of its kept plugins it keeps (`pluginMcpServers`, a list of server names; absent means all of them) and kept MCP servers (becomes `--mcp-config` with `--strict-mcp-config`), kept plugins (the others get `false` in `enabledPlugins`, including `@synced` ones), claude.ai connectors (`disableClaudeAiConnectors`), synced skills and plugins (`syncClaudeAiSkills`, `syncClaudeAiPlugins`), bundled skills (`disableBundledSkills`) and `skillOverrides` for user skills.
+- [ ] Ready-made profiles: `blueprint` (only the Vetor plugin, none of its bundled MCP servers, no connectors and no other plugins), `dev` (Vetor, keeping the `context7` and `chrome-devtools` servers) and `full` (nothing off, for comparison).
 - [ ] The profile documentation states that, per the Context measurements, connectors are the largest gain and that turning off some skills does not reduce the total while the list is at its ceiling.
 - [ ] User profiles live in `.claude/vetor/profiles/<name>.json` (project) or `~/.config/vetor/profiles/<name>.json` (user), and the project one takes precedence.
 - [ ] A profile naming a nonexistent server or plugin produces a warning, not an error.
@@ -101,18 +103,19 @@ Give Vetor an automatic way to open Claude Code sessions with only what the task
 **Acceptance Criteria:**
 
 - [ ] The launcher generates, in a temporary directory, a settings file and an MCP file from the profile, and runs `claude --settings <settings> --strict-mcp-config --mcp-config <mcp> <args>`.
-- [ ] Because `--strict-mcp-config` also drops plugin MCP servers, the generated MCP file includes the MCP server definitions of every plugin the profile keeps, read from that plugin's manifest. A `blueprint` session therefore keeps the Vetor plugin's MCP servers.
+- [ ] Because `--strict-mcp-config` also drops plugin MCP servers, the generated MCP file includes the MCP server definitions of the plugins the profile keeps, read from that plugin's manifest and filtered by the profile's `pluginMcpServers`. `blueprint` keeps none of the Vetor plugin's bundled servers; `dev` keeps `context7` and `chrome-devtools`.
+- [ ] The launcher never adds an MCP server that a normal session in the same directory would not load: only plugins enabled for the current project (`enabledPlugins` of user settings, overridden by the project's `settings.json` and `settings.local.json`) contribute servers. A kept plugin that is not enabled produces a warning and no servers.
 - [ ] claude.ai connectors are turned off by the profile through `disableClaudeAiConnectors` in the generated settings and `ENABLE_CLAUDEAI_MCP_SERVERS` in the process environment.
 - [ ] Plugins outside the profile are turned off through `enabledPlugins` in the generated settings.
 - [ ] No user or project configuration file is changed. The temporary files are deleted when the session ends.
 - [ ] The `claude` executed is the first one on `PATH`, to respect system wrappers (for example, account launchers).
-- [ ] `--dry-run` prints the command and the generated files without running them.
+- [ ] `--dry-run` prints the command and the generated files without running them, followed by the kept MCP servers with their source (`plugin <id>` or `user config`).
 
 **Happy Path:**
 
 1. The user runs `vetor context` and sees that connectors and plugins take most of the fixed context.
 2. Runs `vetor session --profile blueprint`.
-3. Claude Code opens with the Vetor plugin, its MCP servers and nothing else, and the user runs `/vetor:blueprint`.
+3. Claude Code opens with the Vetor plugin (skills only, no MCP servers) and nothing else, and the user runs `/vetor:blueprint`.
 
 **Alternative Flows:**
 
@@ -264,7 +267,7 @@ Answered on 2026-12-12 (see Context and DEC-03 to DEC-05):
 Validated against the real `claude` 2.1.341 on 2026-12-13 (issue #745):
 
 - The `/context` table format parses as expected. Real differences handled by the parser: token cells can carry a `~` prefix (`~80`), skill sources read `Plugin (<name>)`, MCP server names use underscores (`claude_ai_<Name>`, `plugin_<plugin>_<server>`) and categories include `(deferred)` variants that are not part of the `**Tokens:**` total. A recorded, anonymized output is the test fixture `cli/test/fixtures/context-result-real.json`.
-- The 3,000 token limit is a default, not a measured constant: a real session with ten connectors measured 16.8k total, of which the deferred connector tools are listed separately. It stays configurable through `contextBudget.warnAboveRemovableTokens`.
+- The 3,000 token limit is a default, not a measured constant: a real session with ten connectors measured 16.8k total, with the connector tools deferred and listed separately (they are not removable per-turn cost). What remains loaded per connector is server instructions plus a few tools (about 4k for ten connectors), so the default still separates a lean session from a connector-heavy one and is kept. It stays configurable through `contextBudget.warnAboveRemovableTokens`.
 - The `dev` profile plugin ids (`context7@claude-plugins-official`, `chrome-devtools-mcp@claude-plugins-official`) are defaults tied to the marketplace name: on the measuring machine the Chrome DevTools plugin is installed as `chrome-devtools-mcp@chrome-devtools-plugins`. Override the profile with `.claude/vetor/profiles/dev.json` (project) or `~/.config/vetor/profiles/dev.json` (user) when the marketplace differs.
 - `installedPlugins` also reads `enabledPlugins` from the project's `.claude/settings.json` and `.claude/settings.local.json` (read-only), so the `blueprint` floor turns them off.
 - The `.claude/vetor/cache/context.json` cache is reused only while `configHash` and the Claude Code version are unchanged; otherwise `vetor context` measures again.
@@ -299,3 +302,4 @@ Still open:
 | 2026-12-12 | Vitor Tavares Chaves | Open questions answered with documentation and measurements; real measurement through `/context`; limit on the removable part |
 | 2026-12-12 | Vitor Tavares Chaves | RF-06: install offers to turn off connectors per project |
 | 2026-12-13 | Vitor Tavares Chaves | Translated to English; probe guard against hook recursion (RF-01, RF-04, DEC-06); launcher keeps the MCP servers of kept plugins (RF-03); RF-06 placed after step 2.e of PR #703 |
+| 2026-12-13 | Vitor Tavares Chaves | #754: context separates loaded from deferred tokens; profiles choose which plugin MCP servers they keep and only enabled plugins contribute (RF-02, RF-03) |

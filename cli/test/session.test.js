@@ -67,7 +67,7 @@ function capture() {
   return { out, err, log: (s, level) => (level === 'error' ? err : out).push(s) };
 }
 
-test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o claude do PATH', async () => {
+test('blueprint: o MCP gerado não traz os servidores embutidos do Vetor e roda o claude do PATH', async () => {
   const sb = sandbox();
   const calls = [];
   let mcpFile;
@@ -97,8 +97,7 @@ test('blueprint: o MCP gerado contém os servidores do plugin Vetor e roda o cla
   assert.ok(calls[0].args.includes('--strict-mcp-config'));
   assert.deepEqual(calls[0].args.slice(-2), ['--model', 'x']);
   assert.equal(calls[0].opts.env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
-  assert.deepEqual(Object.keys(seen.mcp.mcpServers).sort(), ['chrome-devtools', 'context7', 'docker']);
-  assert.ok(JSON.stringify(seen.mcp).includes(REPO_ROOT), '${CLAUDE_PLUGIN_ROOT} expandido');
+  assert.deepEqual(Object.keys(seen.mcp.mcpServers), []);
   assert.equal(seen.settings.disableClaudeAiConnectors, true);
   assert.deepEqual(seen.settings.enabledPlugins, { 'other@market': false });
   assert.equal(fs.existsSync(settingsFile), false, 'temporários apagados');
@@ -129,7 +128,44 @@ test('--dry-run imprime comando e arquivos sem executar', async () => {
   const text = c.out.join('\n');
   assert.match(text, /--strict-mcp-config/);
   assert.match(text, /disableClaudeAiConnectors/);
-  assert.match(text, /"context7"/);
+  assert.match(text, /--- Kept MCP servers\n\(none\)/);
+});
+
+test('dev: --dry-run lista context7 e chrome-devtools com a origem (plugin) e deixa docker de fora', async () => {
+  const sb = sandbox();
+  const c = capture();
+  const r = await session(sb.cwd, { profile: 'dev', dryRun: true, home: sb.home, env: sb.env, log: c.log });
+  assert.deepEqual(r.servers, [
+    { name: 'context7', source: 'plugin vetor@vetor' },
+    { name: 'chrome-devtools', source: 'plugin vetor@vetor' },
+  ]);
+  const text = c.out.join('\n');
+  assert.match(text, /^context7 \(plugin vetor@vetor\)$/m);
+  assert.doesNotMatch(text, /^docker \(/m);
+});
+
+test('plugin não habilitado no projeto não contribui com servidores MCP', async () => {
+  const sb = sandbox();
+  fs.writeFileSync(path.join(sb.cwd, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'vetor@vetor': false } }));
+  const c = capture();
+  const r = await session(sb.cwd, { profile: 'dev', dryRun: true, home: sb.home, env: sb.env, log: c.log });
+  assert.deepEqual(r.servers, []);
+  assert.match(c.err.join('\n'), /"vetor@vetor" is not enabled for this project/);
+});
+
+test('perfil sem pluginMcpServers mantém todos os servidores dos plugins habilitados e mostra a origem do usuário', async () => {
+  const sb = sandbox();
+  fs.writeFileSync(path.join(sb.home, '.claude.json'), JSON.stringify({ mcpServers: { mine: { command: 'm' } } }));
+  fs.mkdirSync(path.join(sb.home, '.config', 'vetor', 'profiles'), { recursive: true });
+  fs.writeFileSync(
+    path.join(sb.home, '.config', 'vetor', 'profiles', 'all.json'),
+    JSON.stringify({ mcpServers: ['mine'], plugins: ['vetor@vetor'] }),
+  );
+  const r = await session(sb.cwd, { profile: 'all', dryRun: true, home: sb.home, env: sb.env, log: capture().log });
+  assert.deepEqual(
+    r.servers.map((s) => `${s.name}:${s.source}`),
+    ['mine:user config', 'context7:plugin vetor@vetor', 'chrome-devtools:plugin vetor@vetor', 'docker:plugin vetor@vetor'],
+  );
 });
 
 test('sem claude no PATH: sai com instrução de instalação', async () => {
