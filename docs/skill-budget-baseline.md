@@ -57,7 +57,7 @@ trimming refactors (#571–#581), the alias removal (#567) and the new 3D skills
 | coordinator | 20038 | 7796 | 36193 | 47827 |
 | ship | 9374 | 2678 | 16684 | 22145 |
 | guardian | 13018 | 1412 | 9817 | 17122 |
-| now | 8861 | 899 | 9817 | 15874 |
+| now | 8861 | 899 (974 after #719) | 9817 | 15874 |
 | architecture-review | 11086 | 5530 | 9817 | 14548 |
 | backlog | 12112 | 6571 | 8370 | 13104 |
 | spec | 17335 (`spec-validate`, 3742, was separate) | 11890 | 9817 | 18036 |
