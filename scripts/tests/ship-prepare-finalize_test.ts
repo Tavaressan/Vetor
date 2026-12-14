@@ -227,7 +227,9 @@ Deno.test("prepare: the PR body uses English headings (issue #753)", async () =>
     for (const h of ["## Summary", "## Tested modules", "## Related issue"]) {
       assertStringIncludes(body, `${h}\n`);
     }
-    for (const old of ["## Resumo", "## Módulos testados", "## Issue relacionada", "Desenvolvido"]) {
+    for (
+      const old of ["## Resumo", "## Módulos testados", "## Issue relacionada", "Desenvolvido"]
+    ) {
       assertEquals(body.includes(old), false, old);
     }
     assertStringIncludes(body, "Generated with [Claude Code]");
