@@ -211,11 +211,27 @@ Com ondas montadas, aplique o mapa de ownership (`references/waves.md`, item 8) 
 
 ### 2 — Apresentar plano de dispatch e obter aprovação
 
-Antes do plano, calcule a fila de revisão humana (informativa: sem limite) com
+Antes do plano, calcule a fila de revisão humana com
 `deno run -A "$SKILL_DIR/../../scripts/review-queue.ts"` e guarde o número `n` inicial (para a
 variação no relatório final). A fila soma PRs abertos do Vetor (marcador `<!-- vetor:pr -->` no corpo)
 e grupos `GREEN`/`PR_STAGED` sem PR. Sem `gh` autenticado a saída diz que a fila está incompleta; se
 `gh pr list` falhar, ela imprime `⚠️ review queue unavailable` e a sessão segue.
+
+**Limite opcional `maxPendingReview`** (chave raiz de `config.json`; ausente ou `0` = sem limite, e
+o comportamento é exatamente o acima). O script lê a chave: a saída vira `Review queue: <n> / <limit>`,
+um valor inválido é ignorado com o aviso `⚠️ maxPendingReview ignored`, e `n >= limit` imprime
+`Limit reached`. Fila indisponível nunca bloqueia. Com o limite atingido:
+
+- **Interativo, antes do primeiro dispatch:** a entrevista consolidada (mesmo turno único) inclui
+  `Proceed anyway this session` ou `Do not dispatch; review the queue first (Recommended)`. Ao
+  escolher a primeira, o limite é ignorado só nesta sessão (reexecute o script com
+  `--proceed-anyway`) e o relatório registra a escolha.
+- **Durante a sessão** (Fases 4 e 7): recalcule a fila antes de cada nova onda e a cada vaga aberta;
+  atingido o limite, nenhum grupo `QUEUED` é despachado e nenhuma onda nova abre. Workers ativos
+  terminam normalmente e a Fase 6 segue para os grupos já `GREEN`. O relatório final mostra a fila
+  no fim, a variação e o motivo da parada.
+- **`--headless`:** para de despachar sem perguntar; não é falha (como "ausência de trabalho").
+- **`--goal`:** conta como impasse de convergência e vai ao Goal Convergence Report.
 
 #### Gate de Spec/design (classificação de complexidade, antes do dispatch)
 
