@@ -24,19 +24,19 @@ const COMMANDS = {
   doctor: { fn: doctor, description: 'Verifica os pré-requisitos do Vetor', flags: {} },
   context: {
     fn: context,
-    description: 'Mede o contexto fixo da sessão por fonte e recomenda um perfil',
+    description: "Measures the session's fixed context per source and recommends a profile",
     flags: {
-      json: { type: 'boolean', description: 'Emite o resultado como JSON' },
+      json: { type: 'boolean', description: 'Prints the result as JSON' },
     },
   },
   session: {
     fn: session,
     passthrough: true,
-    description: 'Abre o Claude Code só com o que o perfil permite (vetor session --profile <nome> [-- <args>])',
+    description: 'Starts Claude Code with only what the profile allows (vetor session --profile <name> [-- <args>])',
     flags: {
-      profile: { type: 'string', description: 'Perfil de contexto (blueprint, dev, full ou personalizado)' },
-      'keep-plugin': { type: 'string', multiple: true, description: 'Mantém um plugin só nesta sessão (repetível)' },
-      'dry-run': { type: 'boolean', description: 'Mostra o comando e os arquivos sem executar' },
+      profile: { type: 'string', description: 'Context profile (blueprint, dev, full or custom)' },
+      'keep-plugin': { type: 'string', multiple: true, description: 'Keeps a plugin for this session only (repeatable)' },
+      'dry-run': { type: 'boolean', description: 'Shows the command and the files without running them' },
     },
   },
   uninstall: {
@@ -193,7 +193,7 @@ function run(argv, callerOptions = {}) {
     return;
   }
 
-  // `--` encerra as opções do Vetor; o resto segue intacto ao comando de destino (ex.: session).
+  // `--` ends Vetor's options; the rest goes unchanged to the target command (e.g. session).
   const sep = entry.passthrough ? args.indexOf('--') : -1;
   const ownArgs = sep === -1 ? args : args.slice(0, sep);
   const passthrough = sep === -1 ? [] : args.slice(sep + 1);

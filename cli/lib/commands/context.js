@@ -25,7 +25,7 @@ function configFiles(cwd, home) {
   ];
 }
 
-/** Hash dos arquivos de configuração lidos (somente leitura). */
+/** Hash of the configuration files read (read-only). */
 function configHash(cwd, home) {
   const h = crypto.createHash('sha256');
   for (const f of configFiles(cwd, home)) h.update(`${f}\0${readIfExists(f)}\0`);
@@ -133,9 +133,9 @@ function buildReport({ measured, floor }) {
 }
 
 /**
- * Comando `context` (issue #710, RF-01/RF-02): mede o contexto fixo da sessão por fonte sem custo
- * de tokens e recomenda um perfil. Só lê configuração; grava apenas
- * `.claude/vetor/cache/context.json`. `spawn`, `home`, `env` e `log` são injetáveis para testes.
+ * `context` command (issue #710, RF-01/RF-02): measures the session's fixed context per source
+ * at no token cost and recommends a profile. Only reads configuration; writes only
+ * `.claude/vetor/cache/context.json`. `spawn`, `home`, `env` and `log` are injectable for tests.
  */
 async function context(cwd = process.cwd(), options = {}) {
   const spawn = options.spawn ?? defaultSpawn;
@@ -147,7 +147,7 @@ async function context(cwd = process.cwd(), options = {}) {
   const cacheFile = path.join(cwd, '.claude', 'vetor', 'cache', 'context.json');
   const hash = configHash(cwd, home);
   const version = claudeVersion({ cwd, spawn, env });
-  // Medição real em cache só vale com o mesmo configHash e a mesma versão do Claude Code.
+  // A cached real measurement is valid only with the same configHash and Claude Code version.
   const cached = readJson(cacheFile);
   const hit = cached.schema === CACHE_SCHEMA && cached.static === false && version !== null && cached.configHash === hash && cached.claudeVersion === version;
 
@@ -175,7 +175,7 @@ async function context(cwd = process.cwd(), options = {}) {
   const known = knownSources(cwd, home);
   for (const name of listProfiles({ cwd, home })) {
     const profile = loadProfile(name, { cwd, home, warnings });
-    // Perfis embutidos citam plugins que talvez não estejam instalados: só validamos os do usuário/projeto.
+    // Built-in profiles name plugins that may not be installed: only user/project profiles are validated.
     if (profile && profile !== BUILTIN_PROFILES[name]) warnings.push(...validateProfile(profile, known));
   }
 
