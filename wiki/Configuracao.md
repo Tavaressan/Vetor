@@ -198,6 +198,23 @@ Dois scripts guardam resultados caros de recalcular em `.claude/vetor/cache/`: o
 
 O `vetor-status.sh` (tabela de monitoramento do `coordinator`) só chama `gh pr list` se algum status file está `GREEN` ou `PR_STAGED` — durante a fase de código não há PR para anotar — e reaproveita a listagem por **15 s** em `pr-list-cache.txt`. A anotação `GREEN (já mergeado via #N)` pode portanto atrasar até 15 s depois do merge; é só exibição, já que o `vetor-merge.sh` consulta o `gh` direto.
 
+## Recomendação de sessão enxuta (`contextBudget`)
+
+O hook `SessionStart` (`scripts/session-check.sh`) lê o cache `.claude/vetor/cache/context.json`
+gravado por `vetor context`, sem chamar o `claude` e sem rede, e, acima do limite, imprime uma
+linha: `Removable context: <n> tokens per turn. For long tasks: vetor session --profile <perfil>`.
+O limite vem de `contextBudget.warnAboveRemovableTokens` em `.claude/vetor/config.json` (padrão
+3000 tokens, aplicado só à parte removível):
+
+```json
+{ "contextBudget": { "warnAboveRemovableTokens": 3000 } }
+```
+
+Se o cache não existe ou o `configHash` mudou, o hook inicia `vetor context` em segundo plano para
+a próxima sessão (nada é impresso), com um lock em `.claude/vetor/cache/context.lock` ignorado após
+60 s. Com `VETOR_CONTEXT_PROBE=1` no ambiente (a própria medição), o hook sai na hora. Sem `vetor`
+no PATH ou sem Deno, o hook degrada em silêncio.
+
 ## Delegação de tarefas a um runtime externo (agnóstica de provedor)
 
 Para economizar tokens, as skills podem delegar tarefas mecânicas de baixo risco a um CLI externo de IA disponível (Gemini/`agy`, OpenCode/`opencode`, Codex/`codex`), seguindo o padrão **o runtime delegado rascunha, Claude valida**. A escolha do runtime é dinâmica: disponibilidade no PATH × preferência configurada em `.claude/vetor/config.json` (`delegation.preferredRuntime`) × anuência explícita do usuário quando houver 2+ candidatos disponíveis e nenhuma preferência registrada.
