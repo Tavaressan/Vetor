@@ -11,6 +11,12 @@
 
 set -uo pipefail
 
+# Probe guard (spec DEC-06): the hook also runs inside the `claude -p` that `vetor context` starts.
+# Exit at once, print nothing, start nothing.
+if [ "${VETOR_CONTEXT_PROBE:-}" = "1" ]; then
+  exit 0
+fi
+
 if ! command -v deno >/dev/null 2>&1; then
   message="Vetor: Deno não foi encontrado no PATH deste ambiente. O Vetor depende do Deno "
   message+="para rodar seus hooks (safety-check, preparação de worktree, auto-detecção). "
