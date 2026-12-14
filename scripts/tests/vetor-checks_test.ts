@@ -1198,9 +1198,9 @@ Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707",
   }
 });
 
-// --- placeholder-scan independe de diff.mnemonicPrefix / diff.noprefix (issue #752) ---------------
-// O prefixo do `git diff` é configurável pelo usuário; a varredura precisa dar o mesmo resultado
-// com qualquer um deles. Config injetada via GIT_CONFIG_COUNT/KEY_n/VALUE_n.
+// --- placeholder-scan is independent of diff.mnemonicPrefix / diff.noprefix (issue #752) ----------
+// The git diff prefix is user-configurable; the scan must give the same result with any of them.
+// Config injected via GIT_CONFIG_COUNT/KEY_n/VALUE_n.
 
 const DIFF_PREFIX_CONFIGS: Array<[string, Record<string, string>]> = [
   [
@@ -1214,7 +1214,7 @@ const DIFF_PREFIX_CONFIGS: Array<[string, Record<string, string>]> = [
 ];
 
 for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
-  Deno.test(`placeholder-scan rejeita marcador malformado com diff.${label} — issue #752`, async () => {
+  Deno.test(`placeholder-scan rejects malformed marker with diff.${label} — issue #752`, async () => {
     const repo = await phRepo(`// ${PH}(13)\n`);
     try {
       const r = await runPlaceholderScanWithEnv(gitEnv, repo, null);
@@ -1226,7 +1226,7 @@ for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
     }
   });
 
-  Deno.test(`placeholder-scan rejeita marcador sem número com diff.${label} — issue #752`, async () => {
+  Deno.test(`placeholder-scan rejects marker without number with diff.${label} — issue #752`, async () => {
     const repo = await phRepo(`// ${PH}\n`);
     try {
       const r = await runPlaceholderScanWithEnv(gitEnv, repo, null);
@@ -1237,7 +1237,7 @@ for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
     }
   });
 
-  Deno.test(`placeholder-scan rejeita marcador com número não numérico com diff.${label} — issue #752`, async () => {
+  Deno.test(`placeholder-scan rejects marker with non-numeric number with diff.${label} — issue #752`, async () => {
     const repo = await phRepo(`// ${PH}(#abc)\n`);
     try {
       const r = await runPlaceholderScanWithEnv(gitEnv, repo, null);
@@ -1248,7 +1248,7 @@ for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
     }
   });
 
-  Deno.test(`placeholder-scan rejeita issue fechada com diff.${label} — issue #752`, async () => {
+  Deno.test(`placeholder-scan rejects closed issue with diff.${label} — issue #752`, async () => {
     const repo = await phRepo(`// ${PH}(#13)\n`);
     try {
       const r = await runPlaceholderScanWithEnv(gitEnv, repo, { "13": "CLOSED" });
@@ -1260,7 +1260,7 @@ for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
     }
   });
 
-  Deno.test(`placeholder-scan rejeita issue inexistente com diff.${label} — issue #752`, async () => {
+  Deno.test(`placeholder-scan rejects nonexistent issue with diff.${label} — issue #752`, async () => {
     const repo = await phRepo(`// ${PH}(#50)\n`);
     try {
       const r = await runPlaceholderScanWithEnv(gitEnv, repo, { "13": "OPEN" });
@@ -1271,7 +1271,7 @@ for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
     }
   });
 
-  Deno.test(`placeholder-scan aceita marcador válido de issue aberta com diff.${label} — issue #752`, async () => {
+  Deno.test(`placeholder-scan accepts valid marker of open issue with diff.${label} — issue #752`, async () => {
     const repo = await phRepo(`// ${PH}(#13) descrição\n`);
     try {
       const r = await runPlaceholderScanWithEnv(gitEnv, repo, { "13": "OPEN" });
@@ -1281,6 +1281,20 @@ for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
     }
   });
 }
+
+Deno.test("placeholder-scan reports malformed marker in quoted non-ASCII path as <unknown file> — issue #752", async () => {
+  const repo = await phRepo("export const b = 2;\n", "");
+  try {
+    // With default core.quotePath, git emits `+++ "b/\303\251.ts"`, which no `+++ b/` rule matches.
+    await Deno.writeTextFile(`${repo}/\u00e9.ts`, `// ${PH}\n`);
+    await git(["add", "--", "\u00e9.ts"], repo);
+    const r = await runPlaceholderScan(repo, null);
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "<unknown file>:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
 
 // --- placeholder-list: exclusões compartilhadas com placeholder-scan (issue #713) -----------------
 

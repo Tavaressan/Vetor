@@ -494,9 +494,10 @@ case "$cmd" in
     [ "${3:-}" = "--closes" ] && closes="${4:-}"
     rejects=""
     # 1. Marcadores adicionados pelo diff: "arquivo<TAB>linha<TAB>marcador"
-    # Prefixos explícitos: sobrescrevem diff.mnemonicPrefix e diff.noprefix do usuário (issue #752).
-    # Campo de arquivo nunca sai vazio: sem cabeçalho +++ b/ reconhecido, o registro usa um rótulo
-    # explícito, para que o IFS=$'\t' não colapse os campos e o marcador não seja descartado.
+    # Explicit prefixes: override the user's diff.mnemonicPrefix and diff.noprefix (issue #752).
+    # The file field is never empty: when no "+++ b/" header is recognized (e.g. a quoted non-ASCII
+    # path), the record uses an explicit label so IFS=$'\t' does not collapse the fields and drop
+    # the marker.
     added=$(git diff --src-prefix=a/ --dst-prefix=b/ "$base" -U0 -- . "${ph_excl[@]}" 2>/dev/null | awk '
       /^\+\+\+ b\// { file = substr($0, 7); next }
       /^\+\+\+ / { file = ""; next }
@@ -504,7 +505,7 @@ case "$cmd" in
       /^\+/ {
         line = substr($0, 2)
         while (match(line, /VETOR-PLACEHOLDER(\([^)]*\))?/)) {
-          printf "%s\t%d\t%s\n", (file == "" ? "<arquivo não identificado>" : file), ln, substr(line, RSTART, RLENGTH)
+          printf "%s\t%d\t%s\n", (file == "" ? "<unknown file>" : file), ln, substr(line, RSTART, RLENGTH)
           line = substr(line, RSTART + RLENGTH)
         }
         ln++
