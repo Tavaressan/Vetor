@@ -142,6 +142,7 @@ Each RF is independent and can go in its own PR, in any order, except that RF-03
 ## Decisions
 
 - **DEC-01:** the three changes share one Spec because they are small and additive. If any grows during implementation, it gets its own Spec.
+- **DEC-02 (#723):** `direct access` accepts only a relative URL or a fixture name; commands for non-web projects come later.
 
 ## References
 
