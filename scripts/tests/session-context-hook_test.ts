@@ -40,9 +40,14 @@ async function runHook(f: Fixture, env: Record<string, string> = {}) {
     stderr: "piped",
     env: { HOME: f.home, PATH: `${f.bin}:${Deno.env.get("PATH")}`, ...env },
   }).spawn();
-  const w = child.stdin.getWriter();
-  await w.write(new TextEncoder().encode(JSON.stringify({ cwd: f.project })));
-  await w.close();
+  // The hook may exit before reading stdin (probe guard), so a closed pipe is not an error.
+  try {
+    const w = child.stdin.getWriter();
+    await w.write(new TextEncoder().encode(JSON.stringify({ cwd: f.project })));
+    await w.close();
+  } catch (err) {
+    if (!(err instanceof Deno.errors.BrokenPipe)) throw err;
+  }
   const out = await child.output();
   const ms = performance.now() - start;
   return { stdout: new TextDecoder().decode(out.stdout), code: out.code, ms };
