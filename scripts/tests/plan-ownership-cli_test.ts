@@ -69,7 +69,7 @@ Deno.test("CLI: plano com formato inválido sai com 2 e uso no stderr", async ()
     await Deno.writeTextFile(p, JSON.stringify(plan));
     const r = await run(["--plan", p, "--module-test-map", map]);
     assertEquals(r.code, 2, JSON.stringify(plan));
-    assertEquals(r.stderr.includes("uso:"), true);
+    assertEquals(r.stderr.includes("usage:"), true);
   }
 });
 
