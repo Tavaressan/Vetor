@@ -12,6 +12,7 @@ Deno.test("now skill suggests reviewing the oldest PRs first when the limit is r
   assert(/oldest PRs/.test(skill));
 });
 
-Deno.test("now skill only shows the number when no limit is configured", () => {
-  assert(/no limit/i.test(skill));
+Deno.test("now skill does not recompute the queue itself", () => {
+  assert(!skill.includes("computeReviewQueue"));
+  assert(!skill.includes("gh pr list"));
 });
