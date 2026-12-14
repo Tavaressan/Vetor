@@ -15,6 +15,7 @@
 // `--worktree` é omitido no primeiro dispatch com `isolation: "worktree"`, quando o path ainda
 // não existe.
 //
+// Opcional: `--contract-spec <path>` adds `context.contract` (#729).
 // Opcional: `--micro-spec <path>` injeta a micro-spec JIT (issue #501) em `context.microSpec`.
 // Repo Map (issue #507, RF-04 de docs/specs/repo-map-ast-context-packet.md): com
 // `--repo-root <path>` o CLI gera o mapa escopado (módulo + arquivos-alvo do pacote) a partir desse
@@ -37,6 +38,7 @@ import {
 } from "./lib/orchestrator/context-packet.ts";
 
 export { extractAcceptanceCriteria, extractTargetFiles, parseModuleTestMap, resolveModule };
+import { contractForIssue, parseContractEntries } from "./lib/orchestrator/interface-contract.ts";
 import { validateMicroSpec } from "./lib/orchestrator/micro-spec.ts";
 import { run } from "./lib/project.ts";
 import { buildRepoMap, isMappedSourcePath } from "./repo-map.ts";
@@ -115,6 +117,17 @@ export async function loadMicroSpec(args: string[]): Promise<string | undefined>
   return content;
 }
 
+// `--contract-spec <path>` (#729, RF-04): Spec with `## Interface Contract`; the packet gets the
+// entries this issue produces or consumes. Only passed when `interfaceContracts` is on.
+export async function loadContract(args: string[], issueNumber: number) {
+  const path = flagValue(args, "--contract-spec");
+  if (path === undefined) return undefined;
+  const markdown = await Deno.readTextFile(path).catch(() =>
+    fail(`could not read --contract-spec: ${path}`)
+  );
+  return contractForIssue(parseContractEntries(markdown), issueNumber);
+}
+
 // O mapa é um complemento: qualquer falha vira aviso em stderr e o pacote segue sem `repoMap`.
 export async function generateRepoMap(
   root: string,
@@ -174,6 +187,7 @@ if (import.meta.main) {
       moduleTestMap,
       microSpec: await loadMicroSpec(args),
       conventions: flagValue(args, "--conventions"),
+      contract: await loadContract(args, issue.number),
       targetFiles: flagValue(args, "--target-files")?.split(",").map((file) => file.trim())
         .filter(Boolean),
     };

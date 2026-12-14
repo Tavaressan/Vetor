@@ -184,6 +184,8 @@ Nothing new.
 
 - **DEC-01:** the interface lands on the default branch before the wave, instead of each worker creating a local stub, to keep branch skew solved and avoid conflicts in the same file.
 - **DEC-02:** the shortcut sits behind an approved Spec and a config key, because the cost of a wrong contract multiplies by the number of consumers.
+- **DEC-03 (#729):** the contract PR is written by a dedicated worker with a contract-only prompt; the coordinator only orchestrates. The maintainer may override this in review.
+- **DEC-04 (#729):** contract signatures are written in the project language, so the Repo Map extractor can compare them (#730). The maintainer may override this in review.
 
 ## References
 
