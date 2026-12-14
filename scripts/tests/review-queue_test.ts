@@ -1,8 +1,11 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
   computeReviewQueue,
+  evaluateReviewLimit,
   isVetorPr,
+  parseMaxPendingReview,
   parseStatusFile,
+  renderReviewLimit,
   renderReviewQueue,
   type StatusItem,
 } from "../lib/review-queue.ts";
@@ -119,4 +122,39 @@ Deno.test("review-queue.ts: --prs-file inválido sai com 2 e mensagem de uso, se
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+const queueOf = (count: number) => ({ count, items: [], incomplete: false, unavailable: false });
+
+Deno.test("parseMaxPendingReview: missing and 0 mean no limit, invalid warns", () => {
+  assertEquals(parseMaxPendingReview(undefined), { limit: null });
+  assertEquals(parseMaxPendingReview(0), { limit: null });
+  assertEquals(parseMaxPendingReview(5), { limit: 5 });
+  for (const bad of [-1, 1.5, "5", null, true]) {
+    const r = parseMaxPendingReview(bad);
+    assertEquals(r.limit, null);
+    assertStringIncludes(r.warning ?? "", "maxPendingReview ignored");
+  }
+});
+
+Deno.test("evaluateReviewLimit: below, at and above the limit", () => {
+  assertEquals(evaluateReviewLimit(queueOf(4), 5), "below");
+  assertEquals(evaluateReviewLimit(queueOf(5), 5), "reached");
+  assertEquals(evaluateReviewLimit(queueOf(7), 5), "reached");
+});
+
+Deno.test("evaluateReviewLimit: no key behaves as #709, unavailable queue never blocks", () => {
+  assertEquals(evaluateReviewLimit(queueOf(99), null), "no-limit");
+  const unavailable = { ...queueOf(0), unavailable: true };
+  assertEquals(evaluateReviewLimit(unavailable, 5), "unknown");
+  assertEquals(renderReviewLimit(queueOf(3), null, "no-limit"), renderReviewQueue(queueOf(3)));
+});
+
+Deno.test("renderReviewLimit: shows / limit and records the proceed-anyway choice", () => {
+  const q = queueOf(5);
+  assertEquals(renderReviewLimit(queueOf(4), 5, "below"), "Review queue: 4 / 5");
+  assertStringIncludes(renderReviewLimit(q, 5, "reached"), "Review queue: 5 / 5");
+  assertStringIncludes(renderReviewLimit(q, 5, "reached"), "do not dispatch");
+  assertEquals(evaluateReviewLimit(q, 5, true), "bypassed");
+  assertStringIncludes(renderReviewLimit(q, 5, "bypassed"), "proceeding anyway this session");
 });

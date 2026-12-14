@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn: nodeSpawn, spawnSync } = require('node:child_process');
 
 const {
@@ -197,6 +198,36 @@ function maskMcp(mcpObj) {
   return { ...mcpObj, mcpServers: servers };
 }
 
+/** POSIX single-quote quoting: safe to paste into any sh-compatible shell. */
+function shQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+/** Flags that make Claude Code pick the session id itself (a generated --session-id would clash). */
+const SESSION_ID_CONFLICTS = new Set(['--resume', '-r', '--continue', '-c', '--session-id', '--fork-session']);
+
+/** Where Claude Code writes the transcript of a session: ~/.claude/projects/<cwd, non-alphanumerics as "-">/<id>.jsonl. */
+function transcriptPath(home, cwd, sessionId) {
+  return path.join(home, '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sessionId}.jsonl`);
+}
+
+/**
+ * Appends a metrics record (profile name included) for the finished session, in the format of
+ * `scripts/worker-metrics.ts`. Best effort (RNF-03): it needs Deno and the script next to the CLI
+ * (not shipped in every install), and any failure is silent so it never changes the session's exit code.
+ */
+function recordSessionMetrics({ cwd, profile, transcript, env }) {
+  try {
+    const script = path.resolve(__dirname, '..', '..', '..', 'scripts', 'worker-metrics.ts');
+    if (!fs.existsSync(script)) return;
+    const args = ['run', '-A', script, 'record', '--harness', 'claude-code', '--agent-type', 'session', '--profile', profile, '--outcome', 'SESSION'];
+    if (transcript && fs.existsSync(transcript)) args.push('--transcript', transcript);
+    spawnSync('deno', args, { cwd, env, stdio: 'ignore', timeout: 15000 });
+  } catch {
+    // metrics must never break a session
+  }
+}
+
 /**
  * `session` command (issue #716, RF-03/RNF-01): starts Claude Code with only what the profile
  * allows, generating temporary settings and MCP files (0600, in a 0700 directory); no user or
@@ -292,7 +323,12 @@ async function session(cwd = process.cwd(), options = {}) {
     const mcp = path.join(tmpDir, 'mcp.json');
     fs.writeFileSync(settings, JSON.stringify(settingsObj, null, 2), { mode: 0o600 });
     fs.writeFileSync(mcp, JSON.stringify(mcpObj, null, 2), { mode: 0o600 });
-    const args = ['--settings', settings, '--strict-mcp-config', '--mcp-config', mcp, ...passthrough];
+    const sessionId = passthrough.some((a) => SESSION_ID_CONFLICTS.has(a)) ? null : crypto.randomUUID();
+    const args = [
+      '--settings', settings, '--strict-mcp-config', '--mcp-config', mcp,
+      ...(sessionId ? ['--session-id', sessionId] : []),
+      ...passthrough,
+    ];
 
     if (claude) {
       const version = options.claudeVersion !== undefined ? options.claudeVersion : detectClaudeVersion(claude, env);
@@ -304,6 +340,24 @@ async function session(cwd = process.cwd(), options = {}) {
     }
 
     for (const w of warnings) log(`Warning: ${w}`, 'error');
+
+    if (options.printAlias) {
+      // Same configuration as the launcher, inline (no temporary files to outlive): settings and MCP
+      // as JSON arguments, connectors off through the environment variable.
+      const envVars = childEnv.ENABLE_CLAUDEAI_MCP_SERVERS === 'false' ? ['ENABLE_CLAUDEAI_MCP_SERVERS=false'] : [];
+      const aliasArgs = ['--settings', JSON.stringify(settingsObj), '--strict-mcp-config', '--mcp-config', JSON.stringify(mcpObj)];
+      const body = [...envVars, 'claude', ...aliasArgs.map(shQuote)].join(' ');
+      const hasSecrets = Object.values(merged).some((d) => d && typeof d === 'object' && (d.env || d.headers));
+      if (hasSecrets) {
+        log('Warning: the printed alias embeds the env/headers of the kept MCP servers, which may include secrets; do not share it', 'error');
+      }
+      log('# Environment variables');
+      if (envVars.length === 0) log('# (none)');
+      for (const v of envVars) log(`export ${v}`);
+      log('# Alias (note: it records no session metrics; use `vetor session` for that)');
+      log(`alias vetor-${name}=${shQuote(body)}`);
+      return { ok: true, printAlias: true, alias: body, env: envVars };
+    }
 
     if (options.dryRun) {
       const masked = maskMcp(mcpObj);
@@ -320,7 +374,7 @@ async function session(cwd = process.cwd(), options = {}) {
       return { ok: true, dryRun: true, settings: settingsObj, mcp: masked, servers };
     }
 
-    return await new Promise((resolve) => {
+    const result = await new Promise((resolve) => {
       const killTimeoutMs = options.killTimeoutMs ?? 5000;
       const SIGKILL_NUM = 9;
       const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
@@ -384,6 +438,14 @@ async function session(cwd = process.cwd(), options = {}) {
         else finish(128 + (os.constants.signals[signal] ?? 1));
       });
     });
+    const record = options.recordMetrics ?? recordSessionMetrics;
+    record({
+      cwd,
+      profile: name,
+      transcript: sessionId ? transcriptPath(home, cwd, sessionId) : null,
+      env,
+    });
+    return result;
   } finally {
     cleanup();
   }

@@ -37,6 +37,7 @@ const COMMANDS = {
       profile: { type: 'string', description: 'Context profile (blueprint, dev, full or custom)' },
       'keep-plugin': { type: 'string', multiple: true, description: 'Keeps a plugin for this session only (repeatable)' },
       'dry-run': { type: 'boolean', description: 'Shows the command and the files without running them' },
+      'print-alias': { type: 'boolean', description: 'Prints a shell alias and the environment variables equivalent to the profile' },
     },
   },
   uninstall: {

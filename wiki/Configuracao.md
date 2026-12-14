@@ -148,6 +148,21 @@ Para ligar, depois de medir (método em `skills/shared/references/worktree-prewa
 
 Sem a chave, ou com `false`, o `coordinator` não dispara o pre-warming, não reconcilia e não faz `claim`: o dispatch é sempre o clássico. A chave é um booleano de nível raiz, como `autoShipHeadless`, e o `/vetor:install` a preserva ao regerar o `config.json`. O estado do pre-warming fica em `.claude/vetor/prewarm.json` e `.claude/vetor/prewarm-pending.txt`.
 
+## Review queue limit (#718)
+
+By default the coordinator only shows the human review queue. To stop dispatching while too many PRs wait for review, set a root-level key in `.claude/vetor/config.json`:
+
+```jsonc
+{
+  "maxPendingReview": 5
+}
+```
+
+- Positive integer. Missing or `0` means no limit (the queue is still shown, as in #709).
+- An invalid value (negative, decimal, text) is ignored with a warning.
+- At or above the limit the coordinator opens no new dispatch or wave; active workers finish and delivery of `GREEN` groups continues. Interactively, the consolidated interview offers `Proceed anyway this session`, recorded in the report. With `--headless` it stops dispatching without a question (not a failure); with `--goal` it counts as a convergence deadlock.
+- The queue is not filtered by PR author (decision; revisit for multi-contributor repositories). `/vetor:install` validates and preserves the key.
+
 ## Worker model and concurrency (#695)
 
 ```jsonc

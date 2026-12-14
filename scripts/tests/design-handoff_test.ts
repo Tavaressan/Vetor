@@ -258,3 +258,17 @@ Deno.test("exemplo de handoff em skills/design/examples/ inclui os estados Empty
     true,
   );
 });
+
+Deno.test("directAccess is optional: a state with direct access renders it and others do not", () => {
+  const extraction = worktreesPanelExtraction();
+  extraction.states = extraction.states.map((s) =>
+    s.name === "empty" ? { ...s, directAccess: "/painel?fixture=vazio" } : s
+  );
+  const content = renderDesignContract(extraction);
+
+  assertEquals(content.includes("Direct access:\n/painel?fixture=vazio"), true);
+  assertEquals(content.split("Direct access:").length - 1, 1);
+  for (const name of CANONICAL_STATES) {
+    assertEquals(content.includes(`### State: ${name}`), true);
+  }
+});

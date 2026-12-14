@@ -305,3 +305,4 @@ Still open:
 | 2026-12-12 | Vitor Tavares Chaves | RF-06: install offers to turn off connectors per project |
 | 2026-12-13 | Vitor Tavares Chaves | Translated to English; probe guard against hook recursion (RF-01, RF-04, DEC-06); launcher keeps the MCP servers of kept plugins (RF-03); RF-06 placed after step 2.e of PR #703 |
 | 2026-12-13 | Vitor Tavares Chaves | #754: context separates loaded from deferred tokens; profiles choose which plugin MCP servers they keep and only enabled plugins contribute (RF-02, RF-03) |
+| 2026-12-14 | Claude | #722: sessions record `profile` in worker metrics (`--by profile`); `--print-alias` prints inline settings/MCP (no temporary files) |
