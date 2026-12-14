@@ -206,13 +206,13 @@ Deno.test("invariante: coordinator chama plan-ownership na Fase 2 e o relatório
       "Merged with <slug> (owns: <file>)",
       "Deferred to O_<i+1> (owns: <file> with <slug>)",
       "same module as <slug>",
-      "só por arquivos (module-test-map.md ausente)",
+      "files only (module-test-map.md missing)",
       "resolution.actions",
-      "reaplique a regra de ondas",
+      "reapply the wave/dependency rule",
     ]
   ) assert(pkg.includes(needle), `faltou: ${needle}`);
-  assertMatch(pkg, /ainda não despachados/);
-  assertMatch(pkg, /N_rec[^\n]*recalcula/i);
+  assertMatch(pkg, /not yet dispatched/);
+  assertMatch(pkg, /N_rec[^\n]*recomputed/i);
   const report = read("skills/shared/references/issue-coordinator-report.md");
   assertMatch(report, /Ownership:/);
   assert(report.includes("check-disjoint"));
