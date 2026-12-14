@@ -30,6 +30,8 @@ export interface WorkerRecord {
   harness: string;
   agentId: string | null;
   agentType: string | null;
+  /** Context profile of a `vetor session` launch (#722); null for workers and old records. */
+  profile?: string | null;
   branch: string;
   issue: number | null;
   status: string;
@@ -162,6 +164,7 @@ export interface BuildRecordInput {
   statusText: string;
   agentId?: string | null;
   agentType?: string | null;
+  profile?: string | null;
   transcript?: TranscriptSummary | null;
   now?: Date;
 }
@@ -175,6 +178,7 @@ export function buildRecord(input: BuildRecordInput): WorkerRecord {
     harness: input.harness,
     agentId: input.agentId ?? null,
     agentType: input.agentType ?? null,
+    profile: input.profile ?? null,
     branch: input.branch,
     issue: fields.issue,
     status: fields.status,

@@ -14,6 +14,7 @@ export interface RecordWorkerInput {
   harness: string;
   agentId?: string | null;
   agentType?: string | null;
+  profile?: string | null;
   transcriptPath?: string | null;
 }
 
@@ -34,6 +35,7 @@ export function recordWorker(input: RecordWorkerInput): WorkerRecord | null {
       statusText: input.statusText,
       agentId: input.agentId,
       agentType: input.agentType,
+      profile: input.profile,
       transcript,
     });
     const path = metricsPath(input.root);

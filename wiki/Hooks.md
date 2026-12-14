@@ -58,11 +58,23 @@ and leaves the transcript fields `null`. Any harness can call the CLI directly:
 
 ```bash
 deno run -A scripts/worker-metrics.ts record --branch <b> --transcript <jsonl> --harness <name>
-deno run -A scripts/worker-metrics.ts report --by status   # or model, issue, agentType, harness
+deno run -A scripts/worker-metrics.ts report --by status   # or model, issue, agentType, harness, profile
 ```
 
 `report` prints medians and always shows `n`; do not read conclusions into small groups. A worker
 that is resumed and stops again produces one record per stop.
+
+Sessions launched with `vetor session --profile <name>` add one record when they end, with
+`agentType: "session"`, `harness: "claude-code"` and `profile: <name>`, so
+`report --by profile` compares `blueprint` and `dev` sessions with `full` ones. The launcher passes
+`--session-id` to Claude Code to find the transcript; it skips that (and the transcript fields stay
+`null`) when `--resume`/`--continue` is in the arguments. Recording is best effort: it needs Deno and
+`scripts/worker-metrics.ts` next to the CLI, and never changes the session's exit code.
+
+`vetor session --profile <name> --print-alias` prints the equivalent `export` lines and a
+`vetor-<name>` alias with the settings and MCP configuration inline, for launchers that do not go
+through `vetor session`. Such an alias records no metrics, and it embeds the `env`/`headers` of the
+kept MCP servers, so do not share it.
 
 ---
 
