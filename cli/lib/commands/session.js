@@ -124,12 +124,15 @@ function pluginMcpServers(root) {
 }
 
 /**
- * Servidores dos plugins mantidos, por plugin (a ordem preserva a precedência: o último vence).
- * Só plugins habilitados no projeto contribuem (uma sessão normal não carregaria os outros);
- * `allowed` é a lista `pluginMcpServers` do perfil (null = todos os servidores do plugin).
+ * MCP servers of the kept plugins, per plugin (order preserves precedence: the last one wins).
+ * Only plugins enabled for the project contribute (a normal session would not load the others);
+ * `allowed` is the profile's `pluginMcpServers` list (absent = every server of the plugin). The
+ * filter matches by server name across all kept plugins; a listed name that no kept plugin
+ * declares produces a warning.
  */
 function keptPluginServers(plugins, home, warnings, { enabled, allowed }) {
   const out = [];
+  const declared = new Set();
   for (const id of plugins) {
     const root = installPaths(id, home).find((p) => fs.existsSync(p));
     if (!root) {
@@ -141,10 +144,16 @@ function keptPluginServers(plugins, home, warnings, { enabled, allowed }) {
       continue;
     }
     const servers = pluginMcpServers(root);
+    for (const k of Object.keys(servers)) declared.add(k);
     out.push([
       id,
       Array.isArray(allowed) ? Object.fromEntries(Object.entries(servers).filter(([k]) => allowed.includes(k))) : servers,
     ]);
+  }
+  if (Array.isArray(allowed) && out.length > 0) {
+    for (const name of allowed) {
+      if (!declared.has(name)) warnings.push(`pluginMcpServers lists "${name}" but no kept plugin declares an MCP server with that name`);
+    }
   }
   return out;
 }

@@ -95,8 +95,10 @@ function installedPlugins({ home, cwd }) {
 }
 
 /**
- * Plugins efetivamente habilitados no projeto (somente leitura): `enabledPlugins` do usuário,
- * sobrescrito pelo de `.claude/settings.json` e `.claude/settings.local.json`; só conta `true`.
+ * Plugins effectively enabled for the project (read-only): the user's `enabledPlugins`, overridden
+ * by `.claude/settings.json` and `.claude/settings.local.json`; only `true` counts. Managed
+ * settings, `CLAUDE_CONFIG_DIR` and `--settings` are not read, so this can miss an enabled plugin
+ * (false negative) but never reports one that is not enabled.
  */
 function enabledPlugins({ home, cwd }) {
   const files = [

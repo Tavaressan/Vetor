@@ -283,7 +283,7 @@ test('cache de context e reaproveitado e invalidado quando configHash ou versao 
   assert.equal(calls.n, after + first, 'configHash mudou: mede de novo');
 });
 
-test('context com a saida real separa tokens carregados de adiados e o removivel soma so o carregado', async () => {
+test('context with the real output separates loaded from deferred tokens, and removable sums only the loaded part', async () => {
   const spawn = (cmd, args) => {
     if (args.includes('--version')) return { status: 0, stdout: '2.1.341\n', stderr: '' };
     return { status: 0, stdout: JSON.stringify(realFixture), stderr: '' };
@@ -294,12 +294,16 @@ test('context com a saida real separa tokens carregados de adiados e o removivel
   assert.equal(by.claude_ai_ServiceB.tokens, 0);
   assert.equal(by.claude_ai_ServiceB.deferred, 29626);
   assert.equal(by.claude_ai_ServiceB.removable, 0);
-  assert.equal(by['MCP tools'].tokens, 701);
+  assert.equal(by['MCP tools'], undefined, 'loaded MCP tools are inside the per-server table; not counted twice');
   assert.equal(by['MCP server instructions'].tokens, 3300);
   assert.equal(by['System tools'].deferred, 15400);
   assert.ok(!data.categories.some((c) => /deferred/i.test(c.name)));
   assert.equal(data.total, 16800);
-  assert.ok(data.deferred > 60000);
+  // The category is authoritative: 147.1k (MCP tools) + 15.4k (System tools); the table covers only part.
+  assert.equal(by['MCP tools (deferred, not itemized)'].deferred, 147100 - 48670);
+  assert.equal(data.deferred, 147100 + 15400);
+  assert.equal(data.removable, 0);
+  assert.equal([...data.sources, ...data.categories].reduce((a, r) => a + r.removable, 0), data.removable);
   for (const r of [...data.sources, ...data.categories]) assert.equal(typeof r.deferred, 'number');
 
   const text = [];
@@ -307,7 +311,8 @@ test('context com a saida real separa tokens carregados de adiados e o removivel
   const joined = text.join('\n');
   assert.match(joined, /Tokens\s+Deferred\s+Removable/);
   assert.match(joined, /connector\s+claude_ai_ServiceB\s+0\s+29626\s+0/);
-  assert.match(joined, /Deferred: \d+ tokens load only on demand/);
+  assert.match(joined, /Deferred: 162500 tokens load only on demand/);
+  assert.match(joined, /does not separate loaded from deferred/);
 });
 
 test('blueprint e dev declaram quais servidores MCP dos plugins mantidos preservam', () => {

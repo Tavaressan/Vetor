@@ -10,7 +10,7 @@ const { BUILTIN_PROFILES, listProfiles, loadProfile, validateProfile } = require
 const { runProbe, claudeVersion, defaultSpawn } = require('../context/probe.js');
 
 const DEFAULT_LIMIT = 3000;
-// 2: linhas por fonte separam `tokens` (carregado) de `deferred`.
+// 2: per-source rows separate `tokens` (loaded) from `deferred`.
 const CACHE_SCHEMA = 2;
 const DEFERRED_WARNING =
   'The list of deferred tool names injected in the first message is not measured by /context.';
@@ -62,8 +62,12 @@ const EXCLUDED = /^(messages|autocompact buffer)/i;
 const DEFERRED_SUFFIX = /\s*\(deferred\)$/i;
 
 /**
- * Fontes por origem (conector, MCP, plugin, skill, memória); o que não tem fonte fica em `categories`.
- * `tokens` é o que vai a cada turno; `deferred` é o que só carrega sob demanda (tool search).
+ * Sources by origin (connector, MCP, plugin, skill, memory); whatever has no source stays in `categories`.
+ * `tokens` is what goes out every turn; `deferred` is what only loads on demand (tool search).
+ * With deferred MCP tools the per-server table cannot tell loaded tools from deferred ones, so each
+ * server row is shown as deferred and the loaded `MCP tools` category is not counted again; the
+ * `MCP tools (deferred)` category is authoritative and any part the table does not itemize becomes a
+ * residual row.
  */
 function sourceRows(m) {
   const rows = [];
@@ -91,9 +95,12 @@ function sourceRows(m) {
     const base = c.name.replace(DEFERRED_SUFFIX, '');
     if (EXCLUDED.test(c.name)) excluded.push(c);
     else if (/^memory/i.test(c.name)) rows.push({ kind: 'memory', name: c.name, tokens: c.tokens, deferred: 0 });
-    // Já detalhado por servidor acima (a tabela por servidor cobre as ferramentas adiadas).
-    else if (isDeferred && /^mcp tools$/i.test(base) && hasServers) continue;
-    else if (/^mcp tools$/i.test(c.name) && hasServers && !deferredTools) continue;
+    // Already itemized per server above; the category is authoritative, so keep the part the table misses.
+    else if (isDeferred && /^mcp tools$/i.test(base) && hasServers) {
+      const itemized = rows.reduce((a, r) => a + (r.kind === 'skill' || r.name.startsWith('skills:') ? 0 : r.deferred), 0);
+      const residual = Math.max(0, c.tokens - itemized);
+      if (residual > 0) rows.push({ kind: 'mcp', name: 'MCP tools (deferred, not itemized)', tokens: 0, deferred: residual });
+    } else if (/^mcp tools$/i.test(c.name) && hasServers) continue;
     else if (/^mcp tools$/i.test(c.name) && !hasServers) rows.push({ kind: 'mcp', name: c.name, tokens: c.tokens, deferred: 0 });
     else if (/^skills$/i.test(c.name) && hasSkills) continue;
     else addRest(base, isDeferred ? 0 : c.tokens, isDeferred ? c.tokens : 0);
@@ -106,7 +113,7 @@ function buildReport({ measured, floor }) {
   const fl = floor ? sourceRows(floor) : null;
   const key = (r) => `${r.kind ?? 'category'}:${r.name}`;
   const floorTokens = new Map(fl ? [...fl.rows, ...fl.rest].map((r) => [key(r), r.tokens]) : []);
-  // Só o que é carregado a cada turno é removível; o adiado fica fora da conta.
+  // Only what is loaded every turn is removable; deferred tokens stay out of the count.
   const withRemovable = (r) => ({
     ...r,
     removable: floor ? Math.max(0, r.tokens - (floorTokens.get(key(r)) ?? 0)) : 0,
@@ -232,6 +239,9 @@ async function context(cwd = process.cwd(), options = {}) {
   }
   if (report.deferred > 0) {
     log(`Deferred: ${report.deferred} tokens load only on demand (tool search) and are not part of the total or of Removable.`);
+    if (sources.some((s) => s.deferred > 0 && (s.kind === 'mcp' || s.kind === 'connector' || s.kind === 'plugin'))) {
+      log('Note: the per-server MCP table does not separate loaded from deferred tools, so server rows are shown as deferred.');
+    }
   }
   log(`Recommended profile: ${recommendedProfile}`);
   for (const w of warnings) log(`Warning: ${w}`);

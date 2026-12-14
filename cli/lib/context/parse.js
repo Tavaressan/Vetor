@@ -73,7 +73,7 @@ function parseContextResult(json) {
     total: total ?? sum,
     categories: categories.filter((c) => !/^free space/i.test(c.name)),
     mcpByServer,
-    // Com ferramentas MCP adiadas, a tabela por servidor lista schemas que não vão a cada turno.
+    // With deferred MCP tools, the per-server table lists schemas that are not sent every turn.
     mcpDeferred: categories.some((c) => /^mcp tools \(deferred\)/i.test(c.name)),
     skillsByOrigin,
   };
