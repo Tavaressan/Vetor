@@ -8,6 +8,7 @@
 // configurado → silêncio.
 
 import { readJson } from "./lib/project.ts";
+import { contextHint } from "./lib/session-context.ts";
 
 const CONFIG_FILE = ".claude/vetor/config.json";
 
@@ -60,6 +61,8 @@ async function main() {
     );
   }
 
+  const hint = contextHint(cwd, Deno.env.get("HOME") ?? "");
+  if (hint) notify(hint);
   quiet();
 }
 

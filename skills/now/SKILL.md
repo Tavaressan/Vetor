@@ -41,6 +41,11 @@ partir do diretório desta skill (`SKILL_DIR`, informado no carregamento).
    sugira o passo 2.d do `/vetor:install`; se o auto mode estiver em uso e
    `permissions.autoMode.environmentConfigured` for `false`, sugira `/auto-mode-setup`.
 
+   Se `.claude/vetor/cache/context.json` existir, inclua uma linha com o contexto removível
+   estimado (`removable` tokens por turno, `static: true` indica estimativa) e, quando `removable`
+   passar do limite (`limit`), o perfil sugerido: `vetor session --profile <recommendedProfile>`.
+   Somente leitura: não rode `claude` nem `vetor context` aqui.
+
 4. **Priming**, só para o que estiver disponível, e com a referência lida só quando for usar:
    - Context7: use-o para documentação de bibliotecas (`../shared/references/mcp-availability.md`
      ao consultá-lo).
