@@ -149,11 +149,11 @@ Proponha de **3 a 8 issues** no formato:
 Cada proposta deve estar ancorada em entidade, dívida técnica ou gap confirmado; ter critério de
 aceite verificável; e ser atômica o suficiente para caber em um PR.
 
-**Estrutura esqueleto (opcional):** se o tema toca 2 ou mais módulos, ou as issues propostas
-dependem entre si, proponha também uma issue de esqueleto (fatia mínima ponta a ponta) mais issues de
-refinamento. Os critérios de aceite do esqueleto listam cada placeholder que ele deixará, com o
-número da issue de refinamento e a forma `VETOR-PLACEHOLDER(#N)` de
-`../shared/references/placeholder-marker.md`. O `#N` só existe após a criação: preencha-o em §6.b.
+**Skeleton structure (optional):** if the theme touches 2 or more modules, or the proposed issues
+depend on each other, also propose a skeleton issue (minimal end-to-end slice) plus refinement
+issues. The skeleton's acceptance criteria list every placeholder it will leave, with the number of
+the refinement issue and the `VETOR-PLACEHOLDER(#N)` form from
+`../shared/references/placeholder-marker.md`. The `#N` only exists after creation: fill it in at §6.b.
 
 **Seam de Teste**: derive-o da mesma âncora já usada para o resto da proposta (§1/§2.a) — proponha
 com base no `module-test-map.md` e na interface pública já conhecida do módulo, sem pesquisa
@@ -211,9 +211,9 @@ Gere ou atualize `implementation_plan.md` (com `request_feedback: true` e `user_
 - **Descrição:** <descrição>
 ```
 
-Se §3 propôs o esqueleto, ofereça a estrutura como mais uma opção deste mesmo checkpoint (sem
-rodada extra de perguntas): **estruturada** (esqueleto + refinamentos bloqueados) ou **sem estrutura**
-(lote como hoje, sem dependências).
+If §3 proposed the skeleton, offer the structure as one more option of this same checkpoint (no
+extra round of questions): **structured** (skeleton + blocked refinements) or **unstructured** (the
+batch as today, no dependencies).
 
 Não crie as issues imediatamente. Aguarde a aprovação explícita do usuário.
 
@@ -284,18 +284,18 @@ gh issue create \
 _(Se tipo e/ou módulo não existirem no repositório, omita o label correspondente; se nenhum existir,
 omita a flag `--label` inteira)._
 
-**Lote estruturado (só se aprovado):** crie o esqueleto e depois os refinamentos, todos com o
-rodapé. Preencha os `#N` dos placeholders reescrevendo o corpo completo do esqueleto, rodapé
-incluído (`gh issue edit --body-file`). Para cada refinamento, registre a dependência nativa:
+**Structured batch (only if approved):** create the skeleton and then the refinements, all with the
+footer. Fill in the placeholders' `#N` by rewriting the skeleton's full body, footer included
+(`gh issue edit --body-file`). For each refinement, record the native dependency:
 
 ```bash
-gh api repos/{owner}/{repo}/issues/<refinamento>/dependencies/blocked_by -F issue_id=<id do esqueleto>
+gh api repos/{owner}/{repo}/issues/<refinement>/dependencies/blocked_by -F issue_id=<skeleton id>
 ```
 
-`issue_id` é o `id` da issue (`gh api repos/{owner}/{repo}/issues/<esqueleto> --jq .id`), não o
-número. Se a API falhar, edite o corpo do refinamento já publicado e insira `Blocked by
-#<esqueleto>` antes do rodapé, que toda reedição preserva; `coordinator/references/waves.md` já a
-reconhece. Sem estrutura, nada disso se aplica.
+`issue_id` is the issue's `id` (`gh api repos/{owner}/{repo}/issues/<skeleton> --jq .id`), not its
+number. If the API fails, edit the body of the already published refinement and insert `Blocked by
+#<skeleton>` before the footer, which every re-edit preserves; `coordinator/references/waves.md`
+already recognizes it. Without the structure, none of this applies.
 
 #### 6.c — Confirmação
 

@@ -48,14 +48,14 @@ commits (registra o motivo no corpo do PR); com `HEAD` diferente ou sync com com
 módulos tocados. Sem a linha, a suíte roda. Grave o SHA do commit final (depois do último commit do
 fix), nunca de um commit anterior.
 
-Opcional no `GREEN`: bloco `Decisions:` com até 5 linhas `- <decisão> — <motivo em uma frase>`, as
-escolhas feitas sem perguntar que o revisor deve checar. O `prepare` copia o bloco para a seção
-`## Worker decisions` do corpo do PR. Ausente, vazio ou genérico ("seguiu a issue"): nada é copiado;
-malformado: ignorado com aviso no log. Nunca falha o `GREEN` nem o `prepare`.
+Optional at `GREEN`: a `Decisions:` block with up to 5 lines `- <decision> — <one-sentence reason>`,
+the choices made without asking that the reviewer should check. `prepare` copies the block to the
+`## Worker decisions` section of the PR body. Absent, empty or generic ("followed the issue"):
+nothing is copied; malformed: ignored with a warning in the log. It never fails `GREEN` or `prepare`.
 
 ```markdown
 Decisions:
-- Flag --x adicionada ao CLI — o fluxo headless precisa dela
+- Added the --x flag to the CLI — the headless flow needs it
 ```
 
 **`BLOCKED_WAITING`** (obrigatórios — o coordinator escala ao usuário a partir deles; sem eles a

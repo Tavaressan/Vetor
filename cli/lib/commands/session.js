@@ -10,6 +10,7 @@ const {
   listProfiles,
   profileSettings,
   installedPlugins,
+  enabledPlugins,
   profileMcpServers,
 } = require('../context/profiles.js');
 
@@ -24,7 +25,7 @@ function readJson(file) {
   }
 }
 
-/** Primeiro `claude` executável no PATH (respeita wrappers do sistema). */
+/** First executable `claude` on PATH (honors system wrappers). */
 function findClaude(env, platform = process.platform) {
   const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
   for (const dir of String(env.PATH ?? '').split(path.delimiter)) {
@@ -36,7 +37,7 @@ function findClaude(env, platform = process.platform) {
         fs.accessSync(file, fs.constants.X_OK);
         return file;
       } catch {
-        // próximo candidato
+        // next candidate
       }
     }
   }
@@ -44,15 +45,15 @@ function findClaude(env, platform = process.platform) {
 }
 
 /**
- * Versão mínima do Claude Code que reconhece cada setting gerada ([major, minor, patch]).
- * Confirmadas inspecionando os pacotes npm publicados de `@anthropic-ai/claude-code` (o CHANGELOG
- * oficial não registra a introdução de nenhuma das duas):
- * - `disableClaudeAiConnectors`: a string aparece no binário nativo (`@anthropic-ai/claude-code-linux-x64`)
- *   a partir da 2.1.182 e não existe na 2.1.181.
- * - `enabledPlugins`: o CHANGELOG registra o lançamento do sistema de plugins na 2.0.12. A chave existe
- *   em pacotes anteriores (desde 1.0.81, em outro formato), mas só a partir daí o formato
- *   `plugin@marketplace` -> boolean gerado aqui faz efeito.
- * `options.settingMinVersion` injeta outra tabela nos testes.
+ * Minimum Claude Code version that recognizes each generated setting ([major, minor, patch]).
+ * Confirmed by inspecting the published npm packages of `@anthropic-ai/claude-code` (the official
+ * CHANGELOG does not record when either was introduced):
+ * - `disableClaudeAiConnectors`: the string appears in the native binary (`@anthropic-ai/claude-code-linux-x64`)
+ *   from 2.1.182 on and does not exist in 2.1.181.
+ * - `enabledPlugins`: the CHANGELOG records the plugin system launch in 2.0.12. The key exists in
+ *   earlier packages (since 1.0.81, in another format), but only from then on does the
+ *   `plugin@marketplace` -> boolean format generated here take effect.
+ * `options.settingMinVersion` injects another table in tests.
  */
 const SETTING_MIN_VERSION = {
   disableClaudeAiConnectors: [2, 1, 182],
@@ -73,7 +74,7 @@ function olderThan(a, b) {
   return false;
 }
 
-/** Versão do claude via `claude --version`; null se não der para descobrir (nunca bloqueia). */
+/** claude version from `claude --version`; null when it cannot be found out (never blocks). */
 function detectClaudeVersion(claude, env) {
   try {
     const r = spawnSync(claude, ['--version'], { env, encoding: 'utf8', timeout: 5000 });
@@ -83,7 +84,7 @@ function detectClaudeVersion(claude, env) {
   }
 }
 
-/** Avisos das settings geradas que a versão instalada não reconhece. */
+/** Warnings for generated settings that the installed version does not recognize. */
 function unrecognizedSettingWarnings(settingsObj, version, table = SETTING_MIN_VERSION, covered = []) {
   const v = Array.isArray(version) ? version : parseVersion(version);
   if (!v) return [];
@@ -95,7 +96,7 @@ function unrecognizedSettingWarnings(settingsObj, version, table = SETTING_MIN_V
     );
 }
 
-/** Instalações do plugin (`<nome>@<marketplace>`), da mais recente para a mais antiga. */
+/** Installs of the plugin (`<name>@<marketplace>`), newest first. */
 function installPaths(id, home) {
   const entries = readJson(path.join(home, '.claude', 'plugins', 'installed_plugins.json'))?.plugins?.[id];
   if (!Array.isArray(entries)) return [];
@@ -105,7 +106,7 @@ function installPaths(id, home) {
     .map((e) => e.installPath);
 }
 
-/** Servidores MCP declarados no manifesto do plugin (inline, caminho ou `.mcp.json`). */
+/** MCP servers declared in the plugin manifest (inline, path or `.mcp.json`). */
 function pluginMcpServers(root) {
   const manifest = readJson(path.join(root, '.claude-plugin', 'plugin.json')) ?? {};
   let servers = manifest.mcpServers;
@@ -122,43 +123,66 @@ function pluginMcpServers(root) {
   return expand(servers);
 }
 
-/** Servidores dos plugins mantidos, por plugin (a ordem preserva a precedência: o último vence). */
-function keptPluginServers(plugins, home, warnings) {
+/**
+ * MCP servers of the kept plugins, per plugin (order preserves precedence: the last one wins).
+ * Only plugins enabled for the project contribute (a normal session would not load the others);
+ * `allowed` is the profile's `pluginMcpServers` list (absent = every server of the plugin). The
+ * filter matches by server name across all kept plugins; a listed name that no kept plugin
+ * declares produces a warning.
+ */
+function keptPluginServers(plugins, home, warnings, { enabled, allowed }) {
   const out = [];
+  const declared = new Set();
   for (const id of plugins) {
     const root = installPaths(id, home).find((p) => fs.existsSync(p));
     if (!root) {
       warnings.push(`Plugin "${id}" is not installed; its MCP servers were not added`);
       continue;
     }
-    out.push([id, pluginMcpServers(root)]);
+    if (!enabled.includes(id)) {
+      warnings.push(`Plugin "${id}" is not enabled for this project; its MCP servers were not added`);
+      continue;
+    }
+    const servers = pluginMcpServers(root);
+    for (const k of Object.keys(servers)) declared.add(k);
+    out.push([
+      id,
+      Array.isArray(allowed) ? Object.fromEntries(Object.entries(servers).filter(([k]) => allowed.includes(k))) : servers,
+    ]);
+  }
+  if (Array.isArray(allowed) && out.length > 0) {
+    for (const name of allowed) {
+      if (!declared.has(name)) warnings.push(`pluginMcpServers lists "${name}" but no kept plugin declares an MCP server with that name`);
+    }
   }
   return out;
 }
 
 /**
- * Junta servidores MCP de perfil e plugins. Decisão: mantemos nomes simples (sem prefixo de
- * plugin), então o último sobrescreve e o servidor de plugin vence o do usuário; a colisão é
- * avisada. Consequência: as tools viram `mcp__context7__*` em vez de `mcp__plugin_vetor_context7__*`.
+ * Merges profile and plugin MCP servers. Decision: names stay plain (no plugin prefix), so the
+ * last one overrides and a plugin server beats the user's; the collision produces a warning.
+ * Consequence: tools become `mcp__context7__*` instead of `mcp__plugin_vetor_context7__*`.
  */
 function mergeServers(profileServers, pluginServers, warnings) {
   const merged = {};
   const owner = {};
-  const add = (label, servers) => {
+  const sources = {};
+  const add = (label, servers, source) => {
     for (const [key, def] of Object.entries(servers)) {
       if (Object.hasOwn(merged, key)) {
         warnings.push(`MCP server "${key}" defined by both ${owner[key]} and ${label}; ${label} wins`);
       }
       merged[key] = def;
       owner[key] = label;
+      sources[key] = source;
     }
   };
-  add('the profile/user config', profileServers ?? {});
-  for (const [id, servers] of pluginServers) add(`plugin ${id}`, servers);
-  return merged;
+  add('the profile/user config', profileServers ?? {}, 'user config');
+  for (const [id, servers] of pluginServers) add(`plugin ${id}`, servers, `plugin ${id}`);
+  return { merged, sources };
 }
 
-/** Máscara os VALORES de env/headers (segredos) mantendo chaves e estrutura; só para exibição. */
+/** Masks env/headers VALUES (secrets) while keeping keys and structure; display only. */
 function maskMcp(mcpObj) {
   const mask = (o) => (o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).map((k) => [k, '***'])) : o);
   const servers = Object.fromEntries(
@@ -174,10 +198,10 @@ function maskMcp(mcpObj) {
 }
 
 /**
- * Comando `session` (issue #716, RF-03/RNF-01): abre o Claude Code só com o que o perfil permite,
- * gerando settings e MCP temporários (0600, em diretório 0700); nenhum arquivo de configuração
- * do usuário/projeto é tocado. Os temporários são apagados ao fim e também em SIGINT/SIGTERM/SIGHUP.
- * `spawn`, `home`, `env`, `log` e `proc` são injetáveis para testes.
+ * `session` command (issue #716, RF-03/RNF-01): starts Claude Code with only what the profile
+ * allows, generating temporary settings and MCP files (0600, in a 0700 directory); no user or
+ * project configuration file is touched. The temporary files are deleted at the end and also on
+ * SIGINT/SIGTERM/SIGHUP. `spawn`, `home`, `env`, `log` and `proc` are injectable for tests.
  */
 async function session(cwd = process.cwd(), options = {}) {
   const spawn = options.spawn ?? nodeSpawn;
@@ -206,8 +230,8 @@ async function session(cwd = process.cwd(), options = {}) {
     return { ok: false, exitCode: 1 };
   }
 
-  // Node recente não executa .cmd/.bat sem shell (EINVAL), e usar shell com argumentos do usuário
-  // abre injeção de comando: falhamos cedo com a explicação.
+  // Recent Node does not run .cmd/.bat without a shell (EINVAL), and a shell with user arguments
+  // opens command injection: fail early with the explanation.
   if (claude && platform === 'win32' && /\.(cmd|bat)$/i.test(claude)) {
     const msg = `Found ${claude}, but .cmd/.bat files cannot be started safely without a shell on Windows (Node.js refuses them with EINVAL). Put a claude.exe earlier on PATH (for example the native installer). ${INSTALL_HINT}`;
     if (!options.dryRun) {
@@ -225,16 +249,18 @@ async function session(cwd = process.cwd(), options = {}) {
 
   const settingsObj = profileSettings(effective, { installed: installedPlugins({ home, cwd }) });
   const profileServers = profileMcpServers(effective, { cwd, home });
-  const mcpObj = {
-    mcpServers: mergeServers(
-      profileServers,
-      keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings),
-      warnings,
-    ),
-  };
+  const { merged, sources: serverSources } = mergeServers(
+    profileServers,
+    keptPluginServers(Array.isArray(effective.plugins) ? effective.plugins : [], home, warnings, {
+      enabled: enabledPlugins({ home, cwd }),
+      allowed: effective.pluginMcpServers,
+    }),
+    warnings,
+  );
+  const mcpObj = { mcpServers: merged };
 
-  // Perfil versionado no repositório que repassa servidores do .mcp.json do projeto sem o prompt
-  // de aprovação de MCP do projeto do Claude Code.
+  // A profile versioned in the repository that passes servers from the project's .mcp.json
+  // without Claude Code's project MCP approval prompt.
   if (fs.existsSync(path.join(cwd, '.claude', 'vetor', 'profiles', `${name}.json`)) && profileServers) {
     const projectDefs = readJson(path.join(cwd, '.mcp.json'))?.mcpServers ?? {};
     const fromProject = Object.keys(profileServers).filter((k) => Object.hasOwn(projectDefs, k));
@@ -270,7 +296,7 @@ async function session(cwd = process.cwd(), options = {}) {
 
     if (claude) {
       const version = options.claudeVersion !== undefined ? options.claudeVersion : detectClaudeVersion(claude, env);
-      // A env ENABLE_CLAUDEAI_MCP_SERVERS=false já aplica a intenção, então esse aviso seria falso positivo.
+      // ENABLE_CLAUDEAI_MCP_SERVERS=false already applies the intent, so this warning would be a false positive.
       const covered = childEnv.ENABLE_CLAUDEAI_MCP_SERVERS === 'false' ? ['disableClaudeAiConnectors'] : [];
       warnings.push(
         ...unrecognizedSettingWarnings(settingsObj, version, options.settingMinVersion ?? SETTING_MIN_VERSION, covered),
@@ -287,7 +313,11 @@ async function session(cwd = process.cwd(), options = {}) {
       log(JSON.stringify(settingsObj, null, 2));
       log(`--- ${mcp} (env/headers values masked)`);
       log(JSON.stringify(masked, null, 2));
-      return { ok: true, dryRun: true, settings: settingsObj, mcp: masked };
+      const servers = Object.keys(merged).map((n) => ({ name: n, source: serverSources[n] }));
+      log('--- Kept MCP servers');
+      if (servers.length === 0) log('(none)');
+      for (const s of servers) log(`${s.name} (${s.source})`);
+      return { ok: true, dryRun: true, settings: settingsObj, mcp: masked, servers };
     }
 
     return await new Promise((resolve) => {
@@ -309,27 +339,27 @@ async function session(cwd = process.cwd(), options = {}) {
       };
       for (const [sig, num] of Object.entries(SIGNALS)) {
         handlers[sig] = () => {
-          // Sem filho ainda: nada a esperar.
+          // No child yet: nothing to wait for.
           if (!child) {
             finish(128 + num);
             return;
           }
-          // SIGINT (Ctrl-C no tty) já chega ao filho pelo grupo foreground: o pai só ignora,
-          // para não entregá-lo em dobro (duplo Ctrl-C = sair já no claude).
+          // SIGINT (Ctrl-C on the tty) already reaches the child through the foreground group: the
+          // parent just ignores it so it is not delivered twice (double Ctrl-C = exit in claude).
           if (sig !== 'SIGINT') {
             try {
               child.kill(sig);
             } catch {
-              // filho já encerrado
+              // child already exited
             }
           }
-          // O `exit` do filho chama finish; o timer garante a limpeza se ele não responder.
+          // The child's `exit` calls finish; the timer guarantees cleanup if it does not respond.
           if (!timer) {
             timer = setTimeout(() => {
               try {
                 child.kill('SIGKILL');
               } catch {
-                // filho já encerrado
+                // child already exited
               }
               finish(128 + SIGKILL_NUM);
             }, killTimeoutMs);

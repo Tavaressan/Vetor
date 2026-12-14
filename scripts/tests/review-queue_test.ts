@@ -31,6 +31,12 @@ Deno.test("isVetorPr: marcador, legado (branch + Módulos testados) e PR alheio"
   assertEquals(isVetorPr({ ...LEGACY, headRefName: "wip" }), false);
 });
 
+Deno.test("isVetorPr: accepts the English '## Tested modules' heading during the transition (issue #753)", () => {
+  const english = { ...LEGACY, body: "## Tested modules\n- ok" };
+  assertEquals(isVetorPr(english), true);
+  assertEquals(isVetorPr({ ...english, headRefName: "wip" }), false);
+});
+
 Deno.test("fila conta PR com marcador, PR legado e ignora PR que não é do Vetor", () => {
   const q = computeReviewQueue({ prs: [MARKED, LEGACY, OTHER], statuses: [], now: NOW });
   assertEquals(q.count, 2);
