@@ -996,7 +996,7 @@ Deno.test("check-disjoint sem argumentos suficientes sai com erro de uso — iss
 
 const PH = "VETOR-PLACEHOLDER";
 
-async function runPlaceholderScan(
+function runPlaceholderScan(
   repo: string,
   states: Record<string, string> | null,
   ...args: string[]
