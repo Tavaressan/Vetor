@@ -217,3 +217,16 @@ Deno.test("invariante: coordinator chama plan-ownership na Fase 2 e o relatório
   assertMatch(report, /Ownership:/);
   assert(report.includes("check-disjoint"));
 });
+
+// Issue #753: the English-only policy reaches the coordinator and the workers, which load the
+// root CLAUDE.md in every session, including worktrees (it is a tracked file).
+Deno.test("invariant: the root CLAUDE.md states the English-only policy and points to the wiki", () => {
+  const claude = read("CLAUDE.md");
+  assertMatch(claude, /English/);
+  assert(claude.includes("wiki/Desenvolvimento.md"), "missing pointer to wiki/Desenvolvimento.md");
+  for (const needle of ["commit messages", "pull requests", "code comments"]) {
+    assert(claude.includes(needle), `missing: ${needle}`);
+  }
+  // Loaded in every session: keep it short (budget, docs/skill-budget-baseline.md).
+  assert(claude.length < 1600, `CLAUDE.md has ${claude.length} characters`);
+});
