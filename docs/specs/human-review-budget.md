@@ -170,6 +170,7 @@ Nothing new: it reads the repository's own PRs with the already authenticated `g
 
 - **DEC-01:** the limit is off by default, but the queue is always shown, so the attention cost is visible before it becomes a rule.
 - **DEC-02:** the queue counts items, not effort, because Vetor has no reliable way to measure review effort.
+- **DEC-04:** the queue is not filtered by PR author (default of #718); revisit if a multi-contributor repository asks for it.
 - **DEC-03:** Vetor PRs are identified by an explicit HTML comment marker, not by section titles, because the titles are Portuguese text due to be rewritten in English.
 
 ## References
