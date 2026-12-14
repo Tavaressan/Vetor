@@ -155,7 +155,7 @@ Contract entry: `{ symbol, signature, module, producer, consumers[] }`, in a Mar
 
 ## Edge Cases
 
-- **Language without explicit interfaces** (plain JavaScript, shell): the stub is a function that throws. ⚠️ ABERTO: how RF-05 extracts the signature in these cases.
+- **Language without explicit interfaces** (plain JavaScript, shell): the stub is a function that throws. RF-05 reports these as not checkable (DEC-05).
 - **Consumer that is also the producer of another contract:** allowed, as long as the contract graph is acyclic.
 - **Spec approved and then edited:** eligibility uses the contract as of the plan. A later change requires a new plan.
 
@@ -186,6 +186,8 @@ Nothing new.
 - **DEC-02:** the shortcut sits behind an approved Spec and a config key, because the cost of a wrong contract multiplies by the number of consumers.
 - **DEC-03 (#729):** the contract PR is written by a dedicated worker with a contract-only prompt; the coordinator only orchestrates. The maintainer may override this in review.
 - **DEC-04 (#729):** contract signatures are written in the project language, so the Repo Map extractor can compare them (#730). The maintainer may override this in review.
+
+- **DEC-05 (#730):** RF-05 compares only top-level exported symbols of TypeScript files (`scripts/lib/orchestrator/contract-check.ts`). Plain JavaScript, shell and member symbols (`a.b`) are reported as `not_checkable` and escalated, never passed silently. The status file `Decisions:` block records the same.
 
 ## References
 
