@@ -1,12 +1,13 @@
-// CLI do mapa de ownership do plano (spec docs/specs/plan-ownership-map.md, RF-02). Expõe
-// scripts/lib/plan-ownership.ts para a SKILL do coordinator (mesmo padrão de context-packet.ts).
+// CLI for the plan ownership map (spec docs/specs/plan-ownership-map.md, RF-02). Exposes
+// scripts/lib/plan-ownership.ts to the coordinator SKILL (same pattern as context-packet.ts).
 //
-// Uso:
+// Usage:
 //   deno run -A scripts/plan-ownership.ts --plan <plan.json> --module-test-map <path>
 //
 // `plan.json`: { "groups": [{ "slug", "wave", "issues": [{ "number", "title", "body" }] }] }.
-// Grupos com formato inválido (slug string, wave número, issues array) saem com 2. Saída: JSON { groups, overlaps, resolution }. Exit 0 sem overlap (overlap só pelo catch-all não
-// conta), 1 com overlap, 2 para uso incorreto. Sem rede.
+// Groups with an invalid shape (slug string, wave number, issues array) exit with 2. Output: JSON
+// { groups, overlaps, resolution }. Exit 0 without overlap (an overlap only through the catch-all
+// does not count), 1 with overlap, 2 for incorrect usage. No network.
 import { type GroupInput, planOwnership } from "./lib/plan-ownership.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -27,14 +28,14 @@ function flagValue(args: string[], name: string): string | undefined {
 
 function usage(message: string): never {
   console.error(`plan-ownership: ${message}`);
-  console.error("uso: plan-ownership.ts --plan <plan.json> --module-test-map <path>");
+  console.error("usage: plan-ownership.ts --plan <plan.json> --module-test-map <path>");
   Deno.exit(2);
 }
 
 if (import.meta.main) {
   const planPath = flagValue(Deno.args, "--plan");
   const mapPath = flagValue(Deno.args, "--module-test-map");
-  if (!planPath || !mapPath) usage("--plan e --module-test-map são obrigatórios");
+  if (!planPath || !mapPath) usage("--plan and --module-test-map are required");
 
   let plan: { groups?: unknown };
   let map: string;
@@ -42,13 +43,13 @@ if (import.meta.main) {
     plan = JSON.parse(Deno.readTextFileSync(planPath));
     map = Deno.readTextFileSync(mapPath);
   } catch (error) {
-    usage(`entrada ilegível: ${(error as Error).message}`);
+    usage(`unreadable input: ${(error as Error).message}`);
   }
-  if (!Array.isArray(plan.groups)) usage('o plano precisa de "groups" (array)');
+  if (!Array.isArray(plan.groups)) usage('the plan needs "groups" (array)');
   const bad = plan.groups.findIndex((g) => !validGroup(g));
   if (bad >= 0) {
     usage(
-      `grupo ${bad} inválido: esperado { slug: string, wave: number, issues: [{ number, title, body }] }`,
+      `invalid group ${bad}: expected { slug: string, wave: number, issues: [{ number, title, body }] }`,
     );
   }
 
@@ -56,7 +57,7 @@ if (import.meta.main) {
   try {
     result = planOwnership(plan.groups as GroupInput[], map);
   } catch (error) {
-    usage(`falha ao calcular o ownership: ${(error as Error).message}`);
+    usage(`could not compute the ownership: ${(error as Error).message}`);
   }
   console.log(JSON.stringify(result, null, 2));
   Deno.exit(result.overlaps.some((o) => o.kind !== "catch-all") ? 1 : 0);

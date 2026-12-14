@@ -31,11 +31,15 @@ export interface ReviewQueue {
   unavailable: boolean;
 }
 
-/** PR do Vetor: marcador no corpo; na transição, branch `<tipo>/<n>-<slug>` + `## Módulos testados`. */
+/**
+ * Vetor PR: marker in the body; during the transition, a `<type>/<n>-<slug>` branch plus the
+ * tested-modules heading, either the old Portuguese one or the English one (issue #753).
+ */
 export function isVetorPr(pr: Pick<PrInfo, "headRefName" | "body">): boolean {
   const body = pr.body ?? "";
   if (body.includes(PR_MARKER)) return true;
-  return /^[a-z]+\/\d+-/.test(pr.headRefName) && body.includes("## Módulos testados");
+  return /^[a-z]+\/\d+-/.test(pr.headRefName) &&
+    (body.includes("## Módulos testados") || body.includes("## Tested modules"));
 }
 
 export function parseStatusFile(text: string): StatusItem | null {

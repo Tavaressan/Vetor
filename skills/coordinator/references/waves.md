@@ -57,22 +57,22 @@ conciliação manual depois. Para evitar isso, organize os grupos em **ondas top
    máximo `N_rec` grupos) enquanto a Fase 2 conduz a entrevista. Comandos, limites, a troca de guardas e a
    regra de sincronia em `../shared/references/worktree-prewarm.md`.
 
-**Nota de contrato (RF-02 de `docs/specs/module-interface-contract.md`, só plano; vale sempre, independe
-de `prewarmWorktrees`):** se A e B referenciam a mesma Spec com `status: approved` e todo símbolo de que B
-depende está no `## Interface Contract` dela com A como `producer`, acrescente à justificativa de ondas
-`A → B would be parallel by contract (spec:<slug>)`. A aresta continua serial. Aresta nativa
-`blocked_by` sem Spec aprovada nunca recebe a nota.
+**Contract note (RF-02 of `docs/specs/module-interface-contract.md`, plan only; always applies,
+regardless of `prewarmWorktrees`):** if A and B reference the same Spec with `status: approved` and
+every symbol B depends on is in its `## Interface Contract` with A as `producer`, add
+`A → B would be parallel by contract (spec:<slug>)` to the wave justification. The edge stays
+serial. A native `blocked_by` edge without an approved Spec never gets the note.
 
-8. **Mapa de ownership (RF-03 de `docs/specs/plan-ownership-map.md`), antes do plano.** Monte `plan.json`
-   (`{ "groups": [{ "slug", "wave", "issues": [{ "number", "title", "body" }] }] }`) só com os grupos
-   ainda não despachados (na `--resume`, grupos já despachados ficam fora: o ownership deles não é recalculado) e rode
+8. **Ownership map (RF-03 of `docs/specs/plan-ownership-map.md`), before the plan.** Build `plan.json`
+   (`{ "groups": [{ "slug", "wave", "issues": [{ "number", "title", "body" }] }] }`) with only the groups
+   not yet dispatched (on `--resume`, already dispatched groups stay out: their ownership is not recomputed) and run
    `deno run -A "$SKILL_DIR/../../scripts/plan-ownership.ts" --plan <plan.json> --module-test-map "$REPO_ROOT/.claude/vetor/module-test-map.md"`
-   (JSON `{ groups, overlaps, resolution }`; exit 1 = há overlap, não é erro). Exit 2 por outro motivo ou saída ilegível nunca bloqueia o dispatch: registre `⚠️ ownership map unavailable` no plano e siga como antes. Com `module-test-map.md` ausente, passe um arquivo vazio em `--module-test-map` (a CLI calcula só por arquivos, `modules: []`) e registre `⚠️ ownership map: só por arquivos (module-test-map.md ausente)`. Aplique a `resolution` (`resolution.actions[]` = `{kind: "merge"|"defer"|"note", slug, action}`: merge → `slug` é o Lead; defer → o grupo adiado; note → o mais novo; `groups` = composição e onda finais, Lead = menor número de issue; `nRec`; `wave` no plan.json é o índice numérico 1-based de `O_i`) e escreva a decisão na coluna "Ação":
-   - interseção por arquivo: `Merged with <slug> (owns: <file>)` (Lead = grupo da issue mais antiga; as demais viram Sequential);
-   - merge passaria de 4 issues: `Deferred to O_<i+1> (owns: <file> with <slug>)` (o grupo mais novo muda de onda);
-   - só módulo: segue paralelo com `⚠️ same module as <slug>`; só catch-all: sem ação nem nota.
-   Depois de aplicar a `resolution`, reaplique a regra de ondas/dependências (§1–2) aos grupos movidos: adiado ou fundido não pode ficar na mesma onda de quem o bloqueia; nesse caso desfaça o adiamento/merge e mantenha `⚠️ same module/file`.
-   Depois dos merges e adiamentos, `N_rec` é recalculado sobre as ondas resultantes e é esse valor que o plano mostra.
-   Em `--headless` a resolução é a mesma, sem pergunta; a justificativa vai ao relatório. Se o usuário escolher
-   `Ajustar` e desfizer um merge, mantenha a nota de risco (`⚠️ same module as <slug>` ou o arquivo em disputa).
-   Guarde as interseções previstas por onda para o relatório (`issue-coordinator-report.md`, linha `Ownership:`).
+   (JSON `{ groups, overlaps, resolution }`; exit 1 = there is an overlap, not an error). Exit 2 for any other reason or unreadable output never blocks the dispatch: record `⚠️ ownership map unavailable` in the plan and proceed as before. With `module-test-map.md` missing, pass an empty file to `--module-test-map` (the CLI computes by files only, `modules: []`) and record `⚠️ ownership map: files only (module-test-map.md missing)`. Apply the `resolution` (`resolution.actions[]` = `{kind: "merge"|"defer"|"note", slug, action}`: merge → `slug` is the Lead; defer → the deferred group; note → the newest one; `groups` = final composition and wave, Lead = lowest issue number; `nRec`; `wave` in plan.json is the 1-based numeric index of `O_i`) and write the decision in the "Ação" column:
+   - file intersection: `Merged with <slug> (owns: <file>)` (Lead = group of the oldest issue; the others become Sequential);
+   - the merge would exceed 4 issues: `Deferred to O_<i+1> (owns: <file> with <slug>)` (the newest group changes wave);
+   - module only: stays parallel with `⚠️ same module as <slug>`; catch-all only: no action and no note.
+   After applying the `resolution`, reapply the wave/dependency rule (§1–2) to the moved groups: a deferred or merged group cannot share a wave with the group that blocks it; in that case undo the deferral/merge and keep `⚠️ same module/file`.
+   After the merges and deferrals, `N_rec` is recomputed over the resulting waves and that is the value the plan shows.
+   In `--headless` the resolution is the same, without asking; the justification goes to the report. If the user picks
+   `Ajustar` and undoes a merge, keep the risk note (`⚠️ same module as <slug>` or the contested file).
+   Keep the predicted intersections per wave for the report (`issue-coordinator-report.md`, `Ownership:` line).

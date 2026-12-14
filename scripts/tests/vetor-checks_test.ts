@@ -1083,7 +1083,7 @@ Deno.test("placeholder-scan rejeita marcador malformado, mesmo sem gh — issue 
   try {
     const r = await runPlaceholderScan(repo, null);
     assertEquals(r.code, 1, r.out);
-    assertStringIncludes(r.out, "app.ts:2");
+    assertStringIncludes(r.out, "app.ts:2 malformed marker");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }
@@ -1095,7 +1095,7 @@ Deno.test("placeholder-scan rejeita issue inexistente — issue #707", async () 
     const r = await runPlaceholderScan(repo, { "13": "OPEN" });
     assertEquals(r.code, 1, r.out);
     assertStringIncludes(r.out, "app.ts:2");
-    assertStringIncludes(r.out, "#50");
+    assertStringIncludes(r.out, "issue #50 does not exist");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }
@@ -1106,7 +1106,7 @@ Deno.test("placeholder-scan rejeita issue fechada — issue #707", async () => {
   try {
     const r = await runPlaceholderScan(repo, { "13": "CLOSED" });
     assertEquals(r.code, 1, r.out);
-    assertStringIncludes(r.out, "#13");
+    assertStringIncludes(r.out, "issue #13 is closed");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }
@@ -1118,7 +1118,7 @@ Deno.test("placeholder-scan rejeita marcador de issue que o PR fecha, mesmo fora
     const r = await runPlaceholderScan(repo, { "12": "OPEN" }, "--closes", "12");
     assertEquals(r.code, 1, r.out);
     assertStringIncludes(r.out, "app.ts:1");
-    assertStringIncludes(r.out, "#12");
+    assertStringIncludes(r.out, "marker for issue #12, which this PR closes");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }
@@ -1139,7 +1139,7 @@ Deno.test("placeholder-scan sem gh pula estado com aviso e checa só a forma —
   try {
     const r = await runPlaceholderScan(repo, null);
     assertEquals(r.code, 0, r.out);
-    assertStringIncludes(r.out, "gh");
+    assertStringIncludes(r.out, "WARNING: gh unavailable");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }
@@ -1150,7 +1150,7 @@ Deno.test("placeholder-scan com falha de rede pula estado com aviso — issue #7
   try {
     const r = await runPlaceholderScan(repo, { "13": "OPEN" });
     assertEquals(r.code, 0, r.out);
-    assertStringIncludes(r.out, "AVISO");
+    assertStringIncludes(r.out, "WARNING:");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }
@@ -1410,7 +1410,7 @@ Deno.test("decisions: bloco malformado é ignorado com aviso", async () => {
     const r = await runDecisions(`Status: GREEN\nDecisions:\n${body}`);
     assertEquals(r.code, 0);
     assertEquals(r.stdout, "");
-    assertStringIncludes(r.stderr, "AVISO");
+    assertStringIncludes(r.stderr, "WARNING: malformed Decisions: block");
   }
 });
 
@@ -1450,7 +1450,7 @@ Deno.test("decisions: linha de continuação encerra com AVISO e ignora o bloco"
   );
   assertEquals(r.code, 0);
   assertEquals(r.stdout, "");
-  assertStringIncludes(r.stderr, "AVISO");
+  assertStringIncludes(r.stderr, "WARNING: malformed Decisions: block");
 });
 
 Deno.test("decisions: injeção (closes, @menção, marcador) sai neutralizada", async () => {
