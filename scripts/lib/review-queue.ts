@@ -87,6 +87,54 @@ export function computeReviewQueue(
   return { count: items.length, items, incomplete: prs === null, unavailable: false };
 }
 
+export interface ReviewLimit {
+  /** Positive integer limit, or null when the key is missing, `0` or invalid (no limit). */
+  limit: number | null;
+  warning?: string;
+}
+
+/** Validates the root key `maxPendingReview` (issue #718): missing or `0` means no limit. */
+export function parseMaxPendingReview(value: unknown): ReviewLimit {
+  if (value === undefined || value === 0) return { limit: null };
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) return { limit: value };
+  return {
+    limit: null,
+    warning: `⚠️ maxPendingReview ignored: expected a positive integer, got ${
+      JSON.stringify(value)
+    }`,
+  };
+}
+
+export type LimitState = "no-limit" | "below" | "reached" | "bypassed" | "unknown";
+
+/**
+ * Reached when the queue is at or above the limit. An unavailable queue never blocks dispatch
+ * (spec Error Handling); `proceedAnyway` records the interactive choice.
+ */
+export function evaluateReviewLimit(
+  q: ReviewQueue,
+  limit: number | null,
+  proceedAnyway = false,
+): LimitState {
+  if (limit === null) return "no-limit";
+  if (q.unavailable) return "unknown";
+  if (q.count < limit) return "below";
+  return proceedAnyway ? "bypassed" : "reached";
+}
+
+export function renderReviewLimit(q: ReviewQueue, limit: number | null, state: LimitState): string {
+  const base = renderReviewQueue(q);
+  if (limit === null || state === "unknown") return base;
+  const lines = base.split("\n");
+  lines[0] += ` / ${limit}`;
+  if (state === "reached") {
+    lines.splice(1, 0, "Limit reached: do not dispatch new groups or waves");
+  } else if (state === "bypassed") {
+    lines.splice(1, 0, "Limit reached: proceeding anyway this session (user choice)");
+  }
+  return lines.join("\n");
+}
+
 export function renderReviewQueue(q: ReviewQueue): string {
   if (q.unavailable) return "⚠️ review queue unavailable";
   const lines = [

@@ -92,7 +92,7 @@ existe é preservado (o JSON de saída informa o que foi criado e o que foi pula
 O script grava:
 - `.claude/vetor/module-test-map.md` — comandos de teste por módulo e mapeamento por prefixo de path. Quando a raiz possui runtime detectado, ela é sempre incluída como módulo (`./`). Subdiretórios ignorados pelo `.gitignore` (verificados via `git check-ignore`) nunca viram módulos falsos positivos. Em projetos Node sem script `test` no `package.json`, o comando é composto a partir dos scripts de validação presentes (ex.: `npm run lint && npm run build`) com anotação no mapa de ausência de suíte de testes dedicada; caso nenhum script sirva, grava `AJUSTE:` explícito em vez de um comando inválido;
 - `.claude/vetor/config.json` — `runtime`, `packageManager` e `testCommand` detectados (incluindo o comando composto ou `AJUSTE:` em projetos Node sem script de teste), preservando
-  o `maxConcurrentWorkers` (opcional; sem default — ausente, o coordinator recomenda pela largura da onda), o bloco `knowledge` (`enabled`/`provider`) e o bloco opcional
+  o `maxConcurrentWorkers` (opcional; sem default — ausente, o coordinator recomenda pela largura da onda), o `maxPendingReview` (opcional; inteiro positivo, ausente ou `0` = sem limite; valor inválido é ignorado com aviso e nunca gravado — ver `wiki/Configuracao.md`), o bloco `knowledge` (`enabled`/`provider`) e o bloco opcional
   `delegation` (`preferredRuntime` — ver `delegate-to-runtime.md`) e o bloco opcional `hooks`
   (`typecheckOnEdit: true` liga o `tsc` a cada edição em projetos Node/TS — ver `wiki/Configuracao.md`)
   e a chave opcional `prewarmWorktrees` (`true` liga o pre-warming de worktrees do coordinator — ver
