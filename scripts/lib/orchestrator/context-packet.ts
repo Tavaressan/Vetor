@@ -7,7 +7,10 @@
  * campos opcionais em `ContextPacketContext` (ex.: `repoMap`, da Spec repo-map-ast).
  */
 
+import type { ContextPacketContract } from "./interface-contract.ts";
 import { microSpecPath } from "./micro-spec.ts";
+
+export type { ContextPacketContract };
 
 /** Identificador/versão do formato, gravado em `$schema` de todo pacote. */
 export const CONTEXT_PACKET_SCHEMA = "https://vetor.dev/schemas/context-packet.v1.json";
@@ -48,6 +51,8 @@ export interface ContextPacketContext {
    * imediatos. No prompt do worker ele vai na tag `<repo_map>` (ver `renderContextPacketPrompt`).
    */
   repoMap?: string;
+  /** Interface contract entries for this worker (#729): to implement (producer) or to use (consumer). */
+  contract?: ContextPacketContract;
 }
 
 export interface ContextPacketMicroSpec {
@@ -83,6 +88,8 @@ export interface BuildContextPacketInput {
   targetFiles?: string[];
   /** Repo Map já gerado para o módulo/arquivos-alvo; é gravado em `context.repoMap`. */
   repoMap?: string;
+  /** Contract entries for this issue (`contractForIssue`); written to `context.contract`. */
+  contract?: ContextPacketContract;
 }
 
 const CHECKLIST_ITEM_RE = /^[ \t]*[-*][ \t]+\[[ xX]\][ \t]+(.+?)[ \t]*$/gm;
@@ -214,6 +221,7 @@ export function buildContextPacket(input: BuildContextPacketInput): ContextPacke
       }),
       ...(conventions !== undefined && { conventions }),
       ...(repoMap !== undefined && { repoMap }),
+      ...(input.contract !== undefined && { contract: input.contract }),
     },
   };
 }
