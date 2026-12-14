@@ -37,6 +37,10 @@ export interface InterfaceStateSpec {
   expectedBehavior: string;
   primaryAction?: string;
   visualTreatment?: string;
+  /** Optional direct access (#723): a relative URL (route or query string) or a fixture name that
+   * opens the screen already in this state. Used by the design loop's Inspect step only in
+   * development or preview environments; never a command (decision: web projects only for now). */
+  directAccess?: string;
   /** Ex.: "Prototype", "Specification", "Prototype + Specification". */
   evidence: string;
 }
@@ -140,6 +144,9 @@ function renderStateBlock(spec: InterfaceStateSpec): string {
   }
   if (spec.visualTreatment) {
     lines.push("", "Visual treatment:", spec.visualTreatment);
+  }
+  if (spec.directAccess) {
+    lines.push("", "Direct access:", spec.directAccess);
   }
   lines.push("", "Evidence:", spec.evidence);
   return lines.join("\n");

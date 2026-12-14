@@ -225,9 +225,21 @@ Criar worktree.
 Visual treatment:
 Ilustração mínima + texto + botão primário, centralizado na área de conteúdo.
 
+Direct access:
+/painel?fixture=vazio
+
 Evidence:
 Prototype + Specification
 ```
+
+**Direct access (opcional, por estado).** Uma URL relativa (rota ou query string) ou o nome de uma
+fixture que abre a tela já nesse estado. O passo Inspect do loop de design a abre com
+`navigate_page`, sem interações para chegar lá. Regras:
+
+- Só vale em ambiente de desenvolvimento ou preview — nunca contra produção, e nunca para expor
+  dados reais ou contornar autenticação.
+- Aceita apenas URL relativa ou nome de fixture; comandos (projetos não-web) ficam para depois.
+- Opcional: contratos sem o campo continuam válidos, e a ausência dele não omite o estado.
 
 ### 4.4 Evidence State nas decisões
 
