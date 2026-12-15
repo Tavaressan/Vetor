@@ -23,9 +23,10 @@ async function main() {
       // No config: default thresholds.
     }
     const result = validateBlueprint(body, resolveThresholds(config));
-    console.log(
-      args.includes("--json") ? JSON.stringify(result, null, 2) : formatBlueprintQuality(result),
-    );
+    const out = args.includes("--json")
+      ? JSON.stringify(result, null, 2)
+      : formatBlueprintQuality(result);
+    Deno.stdout.writeSync(new TextEncoder().encode(out + "\n"));
   } catch (err) {
     console.error(`ERROR: ${(err as Error).message}`);
     Deno.exit(1);
