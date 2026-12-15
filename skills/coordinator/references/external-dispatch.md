@@ -12,3 +12,30 @@ Caso o coordinator delegue o desenvolvimento de um grupo a um runtime externo de
 5. **Polling seguro e liberação obrigatória**: com o orquestrador MCP (Alethe), chame `alethe_check` com `timeoutMs <= 50000` e `alethe_release` antes de qualquer remoção do worktree (`safe-remove-worktree`); fontes e datas em `delegate-alethe.md` §6.3.
 
 Consulte `../shared/references/issue-coordinator-dispatch.md` para o fluxo detalhado desse contrato.
+
+## Draft inspection and host validation (RF-07, RF-08)
+
+For a group approved for an external runtime in assisted routing:
+
+1. **Worktree and prompt:** one worktree per group from `origin/<default>`. The prompt carries the
+   issue text, the module test commands and the prohibitions: no git writes, no `gh`, no
+   status-file edit. The coordinator writes the status file with `Executor: <id>` and the attempt
+   number in `Last action`; groups on different executors run in parallel within the ceiling `N`.
+2. **Snapshot the root** before starting the runtime, from the group's worktree:
+   `bash "$SKILL_DIR/../../scripts/vetor-checks.sh" draft-inspect snapshot-root "$REPO_ROOT" > <before-file>`.
+3. **Inspect the draft** when the runtime exits, from the group's worktree:
+   `bash "$SKILL_DIR/../../scripts/vetor-checks.sh" draft-inspect origin/<default> "$REPO_ROOT" <before-file>`.
+   - Exit 0: no rejection. Files whose token sequence equals the base (a pure reflow) outside the
+     `deno.json` formatter scope were backed up under `<git-dir>/vetor-draft-backup/<timestamp>/`
+     and restored to the base (printed as `REFLOW removed`). YAML, Python, shell, Makefile and
+     tab-indented files, Markdown with changed code fences or trailing double spaces, and mixed
+     files are never touched.
+   - Exit 1: reject the draft (`draft-scan` findings, or files written outside the worktree, which
+     are never committed). The snapshot hashes the root's tracked diff and untracked files, so a
+     second edit to an already-dirty file is caught; ignored files and writes outside the
+     repository are not detected (best effort). Follow the retry rules of RF-09.
+   - Exit 2: inspection failed (unsupported or unreadable `deno.json` formatter scope, failed
+     `draft-scan`); never treat it as clean.
+4. **Host tests:** run the full suite of each touched module from the `module-test-map`; commit and
+   record `Tested: <sha>` only when they pass.
+5. **Commit** with the trailer `Drafted-By: <executor>`.
