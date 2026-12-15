@@ -60,8 +60,10 @@ function sectionBodies(body: string): Map<string, string> {
 function findSection(sections: Map<string, string>, title: string): string {
   const wanted = title.toLowerCase();
   const short = wanted.split(/\s*[(]|\s+and\s+/)[0];
+  const exact = sections.get(wanted);
+  if (exact !== undefined) return exact;
   for (const [key, value] of sections) {
-    if (key === wanted || key.startsWith(short)) return value;
+    if (key.startsWith(short)) return value;
   }
   return "";
 }
@@ -96,7 +98,8 @@ const cleanName = (raw: string) =>
   raw.replace(/^[\s\-*\d.)]+/, "").replace(/[`*_[\]]/g, "").trim().toLowerCase();
 
 function countOpenItems(body: string): number {
-  return body.split("\n").filter((l) => l.includes(OPEN) && !/deferred to/i.test(l)).length;
+  const visible = stripFences(body).replace(/<!--[\s\S]*?-->/g, "");
+  return visible.split("\n").filter((l) => l.includes(OPEN) && !/deferred to/i.test(l)).length;
 }
 
 function gap(location: string, problem: string, impact: string, suggestedAction: string): Gap {
@@ -152,10 +155,14 @@ export function validateBlueprint(
   }
 
   const contractLines = stripFences(findSection(sections, CONTRACTS)).split("\n")
-    .filter((l) => l.includes("->") && !l.includes(OPEN));
+    .filter((l) => (l.includes("->") || /deferred to/i.test(l)) && !l.includes(OPEN));
   const partNames = new Set(parts.map((r) => cleanName(r[0])));
   let validContracts = 0;
   for (const line of contractLines) {
+    if (/deferred to/i.test(line)) {
+      validContracts++;
+      continue;
+    }
     const [leftRaw, rest] = [line.slice(0, line.indexOf("->")), line.slice(line.indexOf("->") + 2)];
     const left = cleanName(leftRaw);
     const right = cleanName(rest.split(":")[0]);
