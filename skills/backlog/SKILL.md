@@ -56,7 +56,7 @@ na documentação existente do projeto, e criá-las em batch após aprovação d
 
 No modo **avulsa**:
 
-1. Gere **exatamente 1 proposta** no formato de §3 (o mínimo de 3-8 não se aplica).
+1. Gere **exatamente 1 proposta** no formato de §3 (a regra de quantidade de §3 não se aplica).
 2. Rode a checagem de duplicatas de §4 normalmente — nunca pule essa etapa.
 3. **Pule o artefato de planning mode (§5)** — a aprovação já foi dada. Vá direto para §6.
 4. Se §4 encontrar duplicata ou candidato a vínculo, **não crie automaticamente**: apresente as
@@ -126,7 +126,10 @@ levantar nenhuma ambiguidade crítica, pule direto para a Fase 3 sem gerar uma r
 
 ### 3 — Gerar propostas
 
-Proponha de **3 a 8 issues** no formato:
+Propose as many issues as the confirmed gaps need: no fixed minimum or maximum. The size rule is
+per issue (below). Group a long batch by module or theme in the single approval checkpoint.
+
+Format:
 
 ```
 ### Issue N: <título curto>
