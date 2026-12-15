@@ -14,26 +14,39 @@ interface ContextReport {
   sources: { kind: string; removable: number }[];
 }
 
-export type KeyState = "present" | "absent";
+export type KeyState = "present" | "absent" | "invalid";
+
+/** Parses stdin into a report; empty or invalid input (e.g. no `vetor` CLI) gives undefined. */
+export function parseReport(text: string): ContextReport | undefined {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Decides whether the step applies: connector cost must reach the `contextBudget` limit. */
-export function assess(report: ContextReport, key: KeyState) {
-  const tokens = report.sources
-    .filter((s) => s.kind === "connector")
-    .reduce((sum, s) => sum + s.removable, 0);
-  const base = { tokens, limit: report.limit };
+export function assess(report: unknown, key: KeyState) {
+  const r = report as Partial<ContextReport> | undefined;
+  if (!r || !Number.isFinite(r.limit) || !Array.isArray(r.sources)) {
+    return { tokens: 0, limit: null, state: "not applicable" };
+  }
+  const tokens = r.sources
+    .filter((s) => s?.kind === "connector")
+    .reduce((sum, s) => sum + (Number.isFinite(s.removable) ? s.removable : 0), 0);
+  const base = { tokens, limit: r.limit };
+  if (key === "invalid") return { ...base, state: "invalid" };
   if (key === "present") return { ...base, state: "already configured" };
-  if (tokens === 0 || tokens < report.limit) return { ...base, state: "not applicable" };
+  if (tokens === 0 || tokens < r.limit!) return { ...base, state: "not applicable" };
   return { ...base, state: "offer" };
 }
 
 /** Reads the key state from `settings.local.json` under `root`. */
-export async function keyState(root: string): Promise<KeyState | "invalid"> {
+export async function keyState(root: string): Promise<KeyState> {
   try {
     const parsed = JSON.parse(await Deno.readTextFile(`${root}/.claude/settings.local.json`));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) && KEY in parsed
-      ? "present"
-      : "absent";
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "invalid";
+    return KEY in parsed ? "present" : "absent";
   } catch (e) {
     return e instanceof Deno.errors.NotFound ? "absent" : "invalid";
   }
@@ -63,9 +76,8 @@ if (import.meta.main) {
   if (Deno.args.includes("--write")) {
     console.info(JSON.stringify({ result: await disableConnectors(root) }));
   } else if (Deno.args.includes("--assess")) {
-    const report = JSON.parse(await new Response(Deno.stdin.readable).text());
-    const key = await keyState(root);
-    console.info(JSON.stringify(assess(report, key === "invalid" ? "present" : key)));
+    const report = parseReport(await new Response(Deno.stdin.readable).text());
+    console.info(JSON.stringify(assess(report, await keyState(root))));
   } else {
     console.error("usage: connectors-off.ts --assess < report.json | --write");
     Deno.exit(2);

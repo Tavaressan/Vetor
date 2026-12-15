@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import { assess, disableConnectors } from "../connectors-off.ts";
+import { assess, disableConnectors, keyState, parseReport } from "../connectors-off.ts";
 
 const report = (removables: number[], limit = 3000) => ({
   limit,
@@ -65,4 +65,41 @@ Deno.test("disableConnectors: an unreadable settings.local.json is left untouche
   await Deno.writeTextFile(local, "{ not json");
   assertEquals(await disableConnectors(dir), "invalid");
   assertEquals(await Deno.readTextFile(local), "{ not json");
+});
+
+for (const text of ["[1]", "null", '"x"', "7", "{ // jsonc\n}"]) {
+  Deno.test(`disableConnectors: root ${JSON.stringify(text)} is invalid and left untouched`, async () => {
+    const dir = await Deno.makeTempDir();
+    await Deno.mkdir(`${dir}/.claude`);
+    const local = `${dir}/.claude/settings.local.json`;
+    await Deno.writeTextFile(local, text);
+    assertEquals(await keyState(dir), "invalid");
+    assertEquals(await disableConnectors(dir), "invalid");
+    assertEquals(await Deno.readTextFile(local), text);
+  });
+}
+
+Deno.test("disableConnectors: an empty file is invalid and left untouched", async () => {
+  const dir = await Deno.makeTempDir();
+  await Deno.mkdir(`${dir}/.claude`);
+  await Deno.writeTextFile(`${dir}/.claude/settings.local.json`, "");
+  assertEquals(await disableConnectors(dir), "invalid");
+  assertEquals(await Deno.readTextFile(`${dir}/.claude/settings.local.json`), "");
+});
+
+Deno.test("assess: invalid settings gets its own state", () => {
+  assertEquals(assess(report([5000]), "invalid").state, "invalid");
+});
+
+Deno.test("assess: a malformed report is not applicable instead of throwing", () => {
+  assertEquals(assess(undefined, "absent").state, "not applicable");
+  assertEquals(assess({ limit: "3000", sources: [] }, "absent").state, "not applicable");
+  assertEquals(assess({ limit: 3000, sources: {} }, "absent").state, "not applicable");
+  assertEquals(assess({ limit: NaN, sources: [] }, "absent").state, "not applicable");
+});
+
+Deno.test("parseReport: empty or invalid stdin yields undefined", () => {
+  assertEquals(parseReport(""), undefined);
+  assertEquals(parseReport("not json"), undefined);
+  assertEquals(parseReport('{"limit":1,"sources":[]}')?.limit, 1);
 });
