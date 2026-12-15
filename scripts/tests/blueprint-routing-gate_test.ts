@@ -35,9 +35,9 @@ Deno.test("--export-prompt reads no repository and runs no rounds; --from asks o
 Deno.test("the coordinator routes needs-blueprint out of the batch and only suggests otherwise", () => {
   assertMatch(coordinator, /SKIPPED \(needs a blueprint\)/);
   assertMatch(coordinator, /consider \/vetor:blueprint #<N>/);
-  assertMatch(routing, /3 ou mais módulos/);
-  assertMatch(routing, /permanece\*\* na leva/);
-  assertMatch(routing, /Nunca\*\* crie a label/);
+  assertMatch(routing, /3 or more modules/);
+  assertMatch(routing, /remains\*\* in the batch/);
+  assertMatch(routing, /Never\*\* create the label/);
 });
 
 Deno.test("the Quality Gate is wired after the write and agrees with the status rule", () => {
