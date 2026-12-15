@@ -63,6 +63,35 @@ every symbol B depends on is in its `## Interface Contract` with A as `producer`
 `A → B would be parallel by contract (spec:<slug>)` to the wave justification. The edge stays
 serial. A native `blocked_by` edge without an approved Spec never gets the note.
 
+**Contract PR wave `O_0` (RF-02/RF-03/RF-04, issue #729), only with `"interfaceContracts": true`** in
+`.claude/vetor/config.json` (read from the repo root). Without the key, or with `false`, skip this
+block: behavior is exactly the note above (#717). With the key on, apply
+`planContractWave` (`scripts/lib/orchestrator/interface-contract.ts`) to the edges:
+- An edge `A → B` is relaxed only if A and B reference the same Spec with `status: approved` and
+  every symbol B depends on is in its `## Interface Contract` with A as `producer`. A Spec that is
+  not `approved`, or a native `blocked_by` without an approved Spec, is never relaxed.
+- For each eligible contract not yet merged, add a wave `O_0` with a single group: a contract-only PR
+  (dedicated worker, contract-only prompt; the coordinator only orchestrates). It adds only the contract
+  symbols, in the project language, as stubs that throw `VETOR-PLACEHOLDER(#<producer>)`. A diff that
+  touches files outside the declared modules is rejected (`contractDiffViolations`). It goes through
+  the normal `ship` with CI; in an interactive session its merge is confirmed by the user even with
+  `merges autorizados`. Show `A → B by contract (spec:<slug>)` in the wave rationale.
+- Only after `O_0` merges are producer and consumers dispatched in the same wave. Build each worker's
+  ContextPacket with `--contract-spec <spec path>` (producer: entries to implement; consumer: entries to
+  use; neither may change a signature, a worker that needs to writes `BLOCKED_WAITING`).
+- If the contract PR fails CI, the edge falls back to serial order (A before B) and the report records why.
+- In `--headless`, an edge is eligible only if the contract PR is already merged into the default branch;
+  `O_0` is never created.
+- **Signature check at merge (RF-05, issue #730).** Before merging the group of a producer or consumer
+  of a contract, run `checkContractSignatures` (`scripts/lib/orchestrator/contract-check.ts`) with the
+  contract entries and the branch sources under the contract modules (`producerIssue` for the producer).
+  `fail` (`signature_changed`, `symbol_missing`, `stub_left`) blocks the merge of that group and is
+  escalated to the user. `not_checkable` (plain JavaScript, shell, member symbols) is never treated as a
+  pass: escalate it for a manual review of the signatures.
+- **Report (RNF-02).** In the Coordinator Report, add one line per contract from `contractMetrics` and
+  `renderContractMetrics`: waves saved (serial waves minus actual waves) and workers that blocked asking
+  for a signature change.
+
 8. **Ownership map (RF-03 of `docs/specs/plan-ownership-map.md`), before the plan.** Build `plan.json`
    (`{ "groups": [{ "slug", "wave", "issues": [{ "number", "title", "body" }] }] }`) with only the groups
    not yet dispatched (on `--resume`, already dispatched groups stay out: their ownership is not recomputed) and run

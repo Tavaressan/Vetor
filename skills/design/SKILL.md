@@ -334,6 +334,14 @@ de inicialização) por CLI — isso não depende de MCP. O que depende de MCP s
 Com MCP de browser disponível: navegue até a tela (`navigate_page`), interaja com os fluxos que a
 mudança afeta (`click`/`fill`/`fill_form`), e colete o estado renderizado.
 
+**Estados com `Direct access`.** Se o Design Contract declara `Direct access` para um estado,
+abra-o com `navigate_page` na rota ou fixture, sem interações para chegar lá. Só use isso em
+ambiente de desenvolvimento ou preview; contra produção, ignore o campo e siga a navegação normal.
+Estados sem `Direct access` seguem o fluxo atual (navegar e interagir). Se a rota declarada não
+carregar o estado esperado, registre um achado objetivo e use a navegação como fallback. Conte as
+interações necessárias para alcançar cada estado: o relatório do passo 10 lista os que precisaram
+de mais de 5 e sugere criar `Direct access` para eles.
+
 **Sem MCP de browser:** chame `reportLoopStep("inspect", <ferramentas disponíveis>)` de
 `scripts/lib/design-loop-mcp.ts` (ou aplique o mesmo raciocínio manualmente) e inclua a `limitation`
 retornada no relatório final. Prossiga o loop com o que é verificável sem browser: leitura do
@@ -421,7 +429,8 @@ que nunca ocorreu.
 ### 10 — Done
 
 Produza um relatório curto com: o veredito de cada uma das 10 dimensões do passo 7, os fixes
-aplicados, as escalações pendentes (se houver) e a lista de passos marcados como
+aplicados, as escalações pendentes (se houver), os estados que precisaram de mais de 5 interações
+para serem alcançados (com a sugestão de criar `Direct access`) e a lista de passos marcados como
 `não verificável sem MCP de browser`. **Nunca** declare a tela "verificada visualmente" quando essa
 lista não está vazia — declare exatamente o que foi e o que não foi confirmado.
 

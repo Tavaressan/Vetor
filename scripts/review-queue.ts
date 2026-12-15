@@ -1,13 +1,15 @@
 // Imprime a fila de revisão humana (issue #709).
 //
-// Uso: deno run -A scripts/review-queue.ts [--status-dir=<dir>] [--prs-file=<json>]
+// Uso: deno run -A scripts/review-queue.ts [--status-dir=<dir>] [--prs-file=<json>] [--config=<json>] [--proceed-anyway]
 // --prs-file injeta a saída de `gh pr list --json number,headRefName,body,createdAt` (sem rede).
 // Sai com 2 em erro de uso (--prs-file inválido); fora isso sempre 0: falha de gh vira aviso na saída, nunca interrompe a sessão.
 import {
   computeReviewQueue,
+  evaluateReviewLimit,
+  parseMaxPendingReview,
   parseStatusFile,
   type PrInfo,
-  renderReviewQueue,
+  renderReviewLimit,
   type StatusItem,
 } from "./lib/review-queue.ts";
 
@@ -64,8 +66,15 @@ if (prsFile) {
   }
 }
 
-Deno.stdout.writeSync(
-  new TextEncoder().encode(
-    renderReviewQueue(computeReviewQueue({ prs, statuses, now: Date.now() })) + "\n",
-  ),
-);
+// Optional limit (issue #718): root key `maxPendingReview` of config.json. A missing or unreadable
+// file means no limit; an invalid value is ignored with a warning.
+let rawLimit: unknown;
+try {
+  rawLimit = JSON.parse(Deno.readTextFileSync(arg("config") ?? ".claude/vetor/config.json"))
+    .maxPendingReview;
+} catch { /* no config: no limit */ }
+const { limit, warning } = parseMaxPendingReview(rawLimit);
+const queue = computeReviewQueue({ prs, statuses, now: Date.now() });
+const state = evaluateReviewLimit(queue, limit, Deno.args.includes("--proceed-anyway"));
+const out = (warning ? warning + "\n" : "") + renderReviewLimit(queue, limit, state) + "\n";
+Deno.stdout.writeSync(new TextEncoder().encode(out));

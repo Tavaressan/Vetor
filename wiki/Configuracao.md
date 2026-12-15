@@ -148,6 +148,21 @@ Para ligar, depois de medir (método em `skills/shared/references/worktree-prewa
 
 Sem a chave, ou com `false`, o `coordinator` não dispara o pre-warming, não reconcilia e não faz `claim`: o dispatch é sempre o clássico. A chave é um booleano de nível raiz, como `autoShipHeadless`, e o `/vetor:install` a preserva ao regerar o `config.json`. O estado do pre-warming fica em `.claude/vetor/prewarm.json` e `.claude/vetor/prewarm-pending.txt`.
 
+## Review queue limit (#718)
+
+By default the coordinator only shows the human review queue. To stop dispatching while too many PRs wait for review, set a root-level key in `.claude/vetor/config.json`:
+
+```jsonc
+{
+  "maxPendingReview": 5
+}
+```
+
+- Positive integer. Missing or `0` means no limit (the queue is still shown, as in #709).
+- An invalid value (negative, decimal, text) is ignored with a warning.
+- At or above the limit the coordinator opens no new dispatch or wave; active workers finish and delivery of `GREEN` groups continues. Interactively, the consolidated interview offers `Proceed anyway this session`, recorded in the report. With `--headless` it stops dispatching without a question (not a failure); with `--goal` it counts as a convergence deadlock.
+- The queue is not filtered by PR author (decision; revisit for multi-contributor repositories). `/vetor:install` validates and preserves the key.
+
 ## Worker model and concurrency (#695)
 
 ```jsonc
@@ -197,6 +212,23 @@ escalá-lo como bloqueio (em geral, um prompt de permissão pendente). O padrão
 Dois scripts guardam resultados caros de recalcular em `.claude/vetor/cache/`: o `tsc.tsbuildinfo` do typecheck por edição (seção acima, na raiz do worktree em que o agente edita) e o `pr-list-cache.txt` do `vetor-status.sh` (na raiz do repositório principal). O diretório se auto-ignora (contém um `.gitignore` com `*`), então **nada nele é versionado**, mesmo em projetos que não adicionaram a entrada ao `.gitignore`. É seguro apagá-lo: tudo é recriado sob demanda.
 
 O `vetor-status.sh` (tabela de monitoramento do `coordinator`) só chama `gh pr list` se algum status file está `GREEN` ou `PR_STAGED` — durante a fase de código não há PR para anotar — e reaproveita a listagem por **15 s** em `pr-list-cache.txt`. A anotação `GREEN (já mergeado via #N)` pode portanto atrasar até 15 s depois do merge; é só exibição, já que o `vetor-merge.sh` consulta o `gh` direto.
+
+## Recomendação de sessão enxuta (`contextBudget`)
+
+O hook `SessionStart` (`scripts/session-check.sh`) lê o cache `.claude/vetor/cache/context.json`
+gravado por `vetor context`, sem chamar o `claude` e sem rede, e, acima do limite, imprime uma
+linha: `Removable context: <n> tokens per turn. For long tasks: vetor session --profile <perfil>`.
+O limite vem de `contextBudget.warnAboveRemovableTokens` em `.claude/vetor/config.json` (padrão
+3000 tokens, aplicado só à parte removível):
+
+```json
+{ "contextBudget": { "warnAboveRemovableTokens": 3000 } }
+```
+
+Se o cache não existe ou o `configHash` mudou, o hook inicia `vetor context` em segundo plano para
+a próxima sessão (nada é impresso), com um lock em `.claude/vetor/cache/context.lock` ignorado após
+60 s. Com `VETOR_CONTEXT_PROBE=1` no ambiente (a própria medição), o hook sai na hora. Sem `vetor`
+no PATH ou sem Deno, o hook degrada em silêncio.
 
 ## Delegação de tarefas a um runtime externo (agnóstica de provedor)
 

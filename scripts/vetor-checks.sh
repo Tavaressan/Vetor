@@ -437,10 +437,15 @@ case "$cmd" in
     # continuam sendo detectados, e a linha original é a que aparece no relatório.
     # Trade-off conhecido: um console.log(JSON.stringify(state)) esquecido como debug num arquivo
     # comum também passa — o scan não distingue debug esquecido de saída de CLI.
-    hits=$(git diff "$base" -U0 -- '*.ts' '*.sh' '*.js' '*.tsx' '*.jsx' \
+    # A failing git diff (e.g. a nonexistent base) must fail the scan, not pass it as "clean" (issue #759).
+    if ! diff_out=$(git diff "$base" -U0 -- '*.ts' '*.sh' '*.js' '*.tsx' '*.jsx' \
       ':!scripts/vetor-checks.sh' ':!scripts/tests/vetor-checks_test.ts' ':!skills/**/*.md' \
       ':!.opencode/scripts/vetor-checks.sh' ':!.opencode/scripts/vetor-checks_test.ts' ':!.opencode/skills/**/*.md' \
-      ':!opencode/scripts/vetor-checks.sh' ':!opencode/scripts/vetor-checks_test.ts' ':!opencode/skills/**/*.md' 2>/dev/null \
+      ':!opencode/scripts/vetor-checks.sh' ':!opencode/scripts/vetor-checks_test.ts' ':!opencode/skills/**/*.md' 2>/dev/null); then
+      echo "FAILED: git diff against base '$base' failed; cannot scan for debug statements (check that the ref exists)" >&2
+      exit 1
+    fi
+    hits=$(printf '%s\n' "$diff_out" \
       | grep -E '^\+' | grep -vE '^\+\+\+' \
       | awk '{ l = $0; gsub(/console\.log\(JSON\.stringify\(/, "", l)
                if (l ~ /console\.log|var_dump|fit\(|fdescribe\(|it\.only/) print NR ":" $0 }' || true)
@@ -501,7 +506,12 @@ case "$cmd" in
     # The file field is never empty: when no "+++ b/" header is recognized (e.g. a quoted non-ASCII
     # path), the record uses an explicit label so IFS=$'\t' does not collapse the fields and drop
     # the marker.
-    added=$(git diff --src-prefix=a/ --dst-prefix=b/ "$base" -U0 -- . "${ph_excl[@]}" 2>/dev/null | awk '
+    # A failing git diff (e.g. a nonexistent base) must fail the scan, not pass it as "clean" (issue #759).
+    if ! diff_out=$(git diff --src-prefix=a/ --dst-prefix=b/ "$base" -U0 -- . "${ph_excl[@]}" 2>/dev/null); then
+      echo "FAILED: git diff against base '$base' failed; cannot scan for VETOR-PLACEHOLDER markers (check that the ref exists)" >&2
+      exit 1
+    fi
+    added=$(printf '%s\n' "$diff_out" | awk '
       /^\+\+\+ b\// { file = substr($0, 7); next }
       /^\+\+\+ / { file = ""; next }
       /^@@ / { split($3, a, ","); ln = substr(a[1], 2) + 0; next }
