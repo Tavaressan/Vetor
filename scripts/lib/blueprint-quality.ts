@@ -97,6 +97,10 @@ function tableRows(text: string): string[][] {
 const cleanName = (raw: string) =>
   raw.replace(/^[\s\-*\d.)]+/, "").replace(/[`*_[\]]/g, "").trim().toLowerCase();
 
+/** A "Deferred to <place>: ..." entry, optionally after a list marker or an open marker. */
+const isDeferredEntry = (line: string) =>
+  new RegExp(`^[\\s\\-*]*(${OPEN}[\\s:-]*)?deferred to\\b`, "i").test(line);
+
 function countOpenItems(body: string): number {
   const visible = stripFences(body).replace(/<!--[\s\S]*?-->/g, "");
   return visible.split("\n").filter((l) => l.includes(OPEN) && !/deferred to/i.test(l)).length;
@@ -155,11 +159,11 @@ export function validateBlueprint(
   }
 
   const contractLines = stripFences(findSection(sections, CONTRACTS)).split("\n")
-    .filter((l) => (l.includes("->") || /deferred to/i.test(l)) && !l.includes(OPEN));
+    .filter((l) => isDeferredEntry(l) || (l.includes("->") && !l.includes(OPEN)));
   const partNames = new Set(parts.map((r) => cleanName(r[0])));
   let validContracts = 0;
   for (const line of contractLines) {
-    if (/deferred to/i.test(line)) {
+    if (isDeferredEntry(line)) {
       validContracts++;
       continue;
     }

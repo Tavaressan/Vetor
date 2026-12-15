@@ -106,6 +106,19 @@ Deno.test("a deferred contract counts as a decided contract", () => {
   assertEquals(locations(body), []);
 });
 
+Deno.test("a deferred contract marked open still counts as decided", () => {
+  const body = without(
+    "Contracts between parts",
+    "- ⚠️ ABERTO: Deferred to API review: ownership.",
+  );
+  assertEquals(locations(body), []);
+});
+
+Deno.test("prose that only mentions deferral is not a contract", () => {
+  const body = without("Contracts between parts", "Nothing here is deferred to anyone yet.");
+  assertEquals(locations(body), ["Contracts between parts"]);
+});
+
 Deno.test("a deferred entry counts as a decision, an open item does not", () => {
   const deferred = without("Skeleton slice", "Deferred to milestone 1: decided with the API.");
   assertEquals(validateBlueprint(deferred).gaps, []);
