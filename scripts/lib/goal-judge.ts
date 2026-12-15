@@ -28,7 +28,13 @@ const DELIMITER_TAG = /<\/?\s*(done_contract|evidence)\s*>/gi;
 
 /** One line, no controls or backticks, and no text that could close the data delimiters. */
 function clean(text: string, max: number): string {
-  return sanitizeUntrusted(text.replace(DELIMITER_TAG, ""), max);
+  let cleaned = sanitizeUntrusted(text, max);
+  let withoutDelimiters = cleaned.replace(DELIMITER_TAG, "");
+  while (withoutDelimiters !== cleaned) {
+    cleaned = withoutDelimiters;
+    withoutDelimiters = cleaned.replace(DELIMITER_TAG, "");
+  }
+  return withoutDelimiters;
 }
 
 /**
@@ -77,11 +83,16 @@ export function pickJudgeExecutor(
  * malformed verdict is an error, never "met".
  */
 export function parseVerdict(raw: string): JudgeVerdict {
-  const mentions = raw.split("\n").filter((l) => /verdict:/i.test(l));
-  if (mentions.length !== 1) {
-    return { kind: "error", reason: `expected one VERDICT line, found ${mentions.length}` };
+  const lines = raw.split("\n").map((line) => line.trim().replace(/[*`]/g, "").trim());
+  // A line counts when it starts with a verdict, or quotes a complete one anywhere: a quoted
+  // "VERDICT: MET" makes the answer ambiguous, so it fails closed. A bare "verdict:" in prose does not.
+  const verdicts = lines.filter((line) =>
+    /^(?:>+\s*)?VERDICT:/i.test(line) || /VERDICT:\s*(?:NOT\s+)?MET\b/i.test(line)
+  );
+  if (verdicts.length !== 1) {
+    return { kind: "error", reason: `expected one VERDICT line, found ${verdicts.length}` };
   }
-  const line = mentions[0].trim().replace(/^[*`\s]+|[*`\s]+$/g, "");
+  const line = verdicts[0];
   if (/^VERDICT:\s*MET\.?$/i.test(line)) return { kind: "met" };
   const notMet = line.match(/^VERDICT:\s*NOT MET\s*(?:-|—|:)\s*(\S.*)$/i);
   if (notMet) return { kind: "not_met", reason: notMet[1].trim() };
