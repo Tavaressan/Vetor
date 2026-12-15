@@ -37,3 +37,15 @@ Deno.test("parseVerdict fails closed on a complete verdict quoted inside prose",
   );
   assertEquals(parseVerdict("Earlier run: verdict: not met - x\nVERDICT: MET").kind, "error");
 });
+
+Deno.test("parseVerdict keeps emphasis and backticks inside the NOT MET reason", () => {
+  assertEquals(parseVerdict("VERDICT: NOT MET - src/**/*.ts not covered"), {
+    kind: "not_met",
+    reason: "src/**/*.ts not covered",
+  });
+  assertEquals(parseVerdict("**VERDICT: NOT MET - run `deno task test`**"), {
+    kind: "not_met",
+    reason: "run `deno task test`",
+  });
+  assertEquals(parseVerdict("VERDICT: METRICS ok").kind, "error");
+});

@@ -83,19 +83,24 @@ export function pickJudgeExecutor(
  * malformed verdict is an error, never "met".
  */
 export function parseVerdict(raw: string): JudgeVerdict {
-  const lines = raw.split("\n").map((line) => line.trim().replace(/[*`]/g, "").trim());
+  const rawLines = raw.split("\n").map((line) => line.trim());
+  // Emphasis and backticks are removed only to classify a line; the reason keeps them.
+  const lines = rawLines.map((line) => line.replace(/[*`]/g, "").trim());
   // A line counts when it starts with a verdict, or quotes a complete one anywhere: a quoted
   // "VERDICT: MET" makes the answer ambiguous, so it fails closed. A bare "verdict:" in prose does not.
-  const verdicts = lines.filter((line) =>
-    /^(?:>+\s*)?VERDICT:/i.test(line) || /VERDICT:\s*(?:NOT\s+)?MET\b/i.test(line)
+  const verdicts = lines.flatMap((line, index) =>
+    /^(?:>+\s*)?VERDICT:/i.test(line) || /VERDICT:\s*(?:NOT\s+)?MET\b/i.test(line) ? [index] : []
   );
   if (verdicts.length !== 1) {
     return { kind: "error", reason: `expected one VERDICT line, found ${verdicts.length}` };
   }
-  const line = verdicts[0];
+  const line = lines[verdicts[0]];
   if (/^VERDICT:\s*MET\.?$/i.test(line)) return { kind: "met" };
-  const notMet = line.match(/^VERDICT:\s*NOT MET\s*(?:-|—|:)\s*(\S.*)$/i);
-  if (notMet) return { kind: "not_met", reason: notMet[1].trim() };
+  if (/^VERDICT:\s*NOT MET\s*(?:-|—|:)\s*\S/i.test(line)) {
+    const verbatim = rawLines[verdicts[0]].match(/NOT[*`\s]+MET[*`]*\s*(?:-|—|:)\s*(.*)$/i);
+    const reason = (verbatim?.[1] ?? "").replace(/^[*`\s]+|(?:\*\*|`)\s*$/g, "").trim();
+    if (reason) return { kind: "not_met", reason };
+  }
   return { kind: "error", reason: "malformed verdict line or NOT MET without a reason" };
 }
 
