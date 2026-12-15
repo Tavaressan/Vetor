@@ -29,6 +29,13 @@ aberto**: revise o diff local e devolva os achados ao coordinator, antes do push
   O coordinator trata `blocker`/`warning` de alta confiança antes do push e publica o corpo no PR
   depois de aberto.
 
+### Modo local em lote
+
+Se o prompt trouxer **várias** linhas `<worktree> <branch>` (modo `batch` do coordinator), revise cada
+branch separadamente com as regras acima e responda com uma seção `## Code Review (Vetor)` por branch,
+cada uma com sua linha `Reviewed: <sha>` e `Blockers: <n>; warnings de alta confiança: <n>`, na ordem
+recebida. Não misture achados entre branches.
+
 ## O que fazer
 
 1. Obtenha o diff completo:

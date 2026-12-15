@@ -2,13 +2,14 @@
 
 Delegar tarefas (texto, logs, rascunhos de código ou de resolução de conflito) a um CLI externo de
 IA para economizar tokens. Padrão: **o runtime delegado rascunha, o agente valida.** Runtimes
-conhecidos: Gemini/`agy`, OpenCode/`opencode`, Codex/`codex` e o orquestrador MCP Alethe. Nenhum é
+conhecidos: Gemini/`agy`, OpenCode/`opencode`, Codex/`codex`, quatro outros CLIs e o orquestrador
+MCP Alethe. Nenhum é
 assumido como padrão sem configuração ou anuência.
 
 Este arquivo traz só detecção, seleção, anuência, fallback e guardrail. O resto é lido sob demanda:
 
 - invocação e limites de cada CLI, só depois de selecioná-lo: `delegate-runtime-gemini.md`,
-  `delegate-runtime-opencode.md`, `delegate-runtime-codex.md`;
+  `delegate-runtime-opencode.md`, `delegate-runtime-codex.md`, `delegate-runtime-others.md`;
 - exemplos de tarefas delegáveis (§4.1 a §4.10), só ao delegar uma: `delegate-tasks.md`;
 - o orquestrador Alethe (§6), só quando ele é o selecionado: `delegate-alethe.md`.
 
@@ -20,7 +21,7 @@ Olhe se o binário existe no PATH, nunca "tente a chamada para ver se funciona" 
 `mcp-availability.md`). Detecte todos numa **única chamada em lote**:
 
 ```bash
-command -v agy 2>/dev/null; command -v opencode 2>/dev/null; command -v codex 2>/dev/null
+command -v agy opencode codex copilot cursor-agent qwen kiro-cli 2>/dev/null
 ```
 
 Monte a lista `available` com os que retornaram um path.
@@ -30,6 +31,7 @@ Monte a lista `available` com os que retornaram um path.
 | Gemini (Antigravity) | `agy` | não no modo padrão |
 | OpenCode | `opencode` | confirmado |
 | Codex | `codex` | confirmado |
+| The other four | `delegate-runtime-others.md` | no |
 
 **Regra do stdin:** um runtime com consumo de stdin **não confirmado** nunca é usado para as tarefas
 via pipe. Um CLI que ignora o stdin ainda sai com 0 e uma resposta plausível, sobre um input que
