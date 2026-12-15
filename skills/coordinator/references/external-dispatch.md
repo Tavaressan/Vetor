@@ -39,3 +39,13 @@ For a group approved for an external runtime in assisted routing:
 4. **Host tests:** run the full suite of each touched module from the `module-test-map`; commit and
    record `Tested: <sha>` only when they pass.
 5. **Commit** with the trailer `Drafted-By: <executor>`.
+
+## Runtime fallback and session unavailability (RF-09, RF-10)
+
+When an external executor fails for a group (executor not found, quota, rate limit, non-zero exit, timeout, empty output, draft rejected by inspection, or host tests failing), pick the next executor with `nextExecutor()` from `scripts/lib/execution/fallback.ts` using the approved list (primary then fallbacks), `execution.maxRetryAttempts`, the attempts so far, and the session's unavailable executors.
+
+- Use the returned executor only if it is in the approved list; never retry outside that list.
+- Each retry runs in a fresh worktree from the same base (`origin/<default>`). Keep the failed draft only as a report (do not commit it, do not reuse its worktree).
+- Record every attempt (executor, failure reason, attempt number) in the group status file and in the final report.
+- When the decision is `default-worker`, run the group on the default worker and report every attempt and reason.
+- After a quota or rate-limit failure, mark the executor unavailable for the rest of the session (`unavailableFromAttempts()`). Later groups skip it and record `availability` as the reason.

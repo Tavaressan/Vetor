@@ -104,3 +104,144 @@ export function buildFallbacks(input: BuildFallbacksInput): FallbackResult {
   }
   return { fallbacks, excluded, reasons };
 }
+
+// --- Runtime fallback (ADR-002 Phase 3, RF-09/RF-10; #785) ---
+// Pure functions: they decide the next executor after a failure but do not dispatch,
+// create worktrees or touch the network.
+
+export type FailureReason =
+  | "executor-not-found"
+  | "quota"
+  | "rate-limit"
+  | "non-zero-exit"
+  | "timeout"
+  | "empty-output"
+  | "draft-rejected"
+  | "host-tests-failed";
+
+/** Failure triggers that move a group to the next approved fallback (RF-09). */
+export const FAILURE_TRIGGERS: readonly FailureReason[] = [
+  "executor-not-found",
+  "quota",
+  "rate-limit",
+  "non-zero-exit",
+  "timeout",
+  "empty-output",
+  "draft-rejected",
+  "host-tests-failed",
+];
+
+/** Failures that make an executor unavailable for the rest of the session (RF-10). */
+export const SESSION_UNAVAILABLE_REASONS: readonly FailureReason[] = ["quota", "rate-limit"];
+
+export function isSessionUnavailableReason(reason: FailureReason): boolean {
+  return reason === "quota" || reason === "rate-limit";
+}
+
+export interface AttemptRecord {
+  executorId: string;
+  reason: FailureReason;
+}
+
+export interface NextExecutorInput {
+  /** Approved executors in order: primary first, then fallbacks. */
+  approved: readonly string[];
+  /** Retries after the first dispatch (ExecutionPolicy.maxRetryAttempts). */
+  maxRetryAttempts: number;
+  /** Failed attempts so far, in order. */
+  attempts: readonly AttemptRecord[];
+  /** Executors unavailable for the rest of this session (e.g. quota/rate limit). */
+  unavailable: ReadonlySet<string>;
+}
+
+export interface SkippedExecutor {
+  executorId: string;
+  reason: "availability";
+  detail: string;
+}
+
+export interface RetryDecision {
+  action: "retry";
+  executorId: string;
+  /** 1-based attempt number for this next dispatch. */
+  attempt: number;
+  skipped: SkippedExecutor[];
+  reasons: string[];
+}
+
+export interface DefaultWorkerDecision {
+  action: "default-worker";
+  /** 1-based attempt number the default worker will run as. */
+  attempt: number;
+  skipped: SkippedExecutor[];
+  reasons: string[];
+}
+
+export type NextExecutorDecision = RetryDecision | DefaultWorkerDecision;
+
+/**
+ * Executors that must not be tried again in this session because they failed with a
+ * quota/rate-limit reason. The returned set includes `previous`.
+ */
+export function unavailableFromAttempts(
+  attempts: readonly AttemptRecord[],
+  previous: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const out = new Set(previous);
+  for (const attempt of attempts) {
+    if (isSessionUnavailableReason(attempt.reason)) out.add(attempt.executorId);
+  }
+  return out;
+}
+
+function assertMaxRetryAttempts(maxRetryAttempts: number): void {
+  if (!Number.isSafeInteger(maxRetryAttempts) || maxRetryAttempts < 0) {
+    throw new RangeError("maxRetryAttempts must be a non-negative safe integer");
+  }
+}
+
+function skipUnavailable(executorId: string): SkippedExecutor {
+  return {
+    executorId,
+    reason: "availability",
+    detail: `executor "${executorId}" is unavailable for this session (quota/rate limit)`,
+  };
+}
+
+/**
+ * Picks the next executor for a dispatch attempt (RF-09, RF-10).
+ *
+ * - Only executors in `approved` are ever returned.
+ * - Each consumed attempt counts toward `maxRetryAttempts` (retries after the first dispatch).
+ * - Executors in `unavailable` (or already attempted) are skipped with an `availability` reason.
+ * - When no approved executor remains within the retry budget, returns `default-worker`.
+ */
+export function nextExecutor(input: NextExecutorInput): NextExecutorDecision {
+  assertMaxRetryAttempts(input.maxRetryAttempts);
+  const failedCount = input.attempts.length;
+  const totalAllowed = 1 + input.maxRetryAttempts;
+  const attempt = failedCount + 1;
+  const attempted = new Set(input.attempts.map((a) => a.executorId));
+  const skipped: SkippedExecutor[] = [];
+  const reasons: string[] = [];
+
+  if (failedCount >= totalAllowed) {
+    reasons.push(
+      `retry limit reached (${input.maxRetryAttempts} retries after the first dispatch)`,
+    );
+    return { action: "default-worker", attempt, skipped, reasons };
+  }
+
+  for (const executorId of input.approved) {
+    if (attempted.has(executorId)) continue;
+    if (input.unavailable.has(executorId)) {
+      skipped.push(skipUnavailable(executorId));
+      continue;
+    }
+    reasons.push(`selected approved executor "${executorId}" for attempt ${attempt}`);
+    return { action: "retry", executorId, attempt, skipped, reasons };
+  }
+
+  reasons.push("no approved executor available; falling back to the default worker");
+  return { action: "default-worker", attempt, skipped, reasons };
+}
