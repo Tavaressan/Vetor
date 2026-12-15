@@ -47,7 +47,7 @@ for (const file of files) {
     const tests = src.match(DENO_TEST)?.length ?? 0;
     if (tests > 0) {
       if (/\b(?:function|const|let|var|import)\s+(?:\{[^}]*\b)?test\b/.test(src)) {
-        console.log(`SKIP\t${file}\t"test" already declared`);
+        console.info(`SKIP\t${file}\t"test" already declared`);
         continue;
       }
       src = addImport(
@@ -63,7 +63,7 @@ for (const file of files) {
     const apis = (src.match(API)?.length ?? 0) + count;
     if (apis > 0) {
       if (/\b(?:function|const|let|var|import)\s+(?:\*\s+as\s+)?rt\b/.test(src)) {
-        console.log(`SKIP\t${file}\t"rt" already declared`);
+        console.info(`SKIP\t${file}\t"rt" already declared`);
         continue;
       }
       src = addImport(
@@ -76,6 +76,6 @@ for (const file of files) {
 
   if (count > 0) fs.writeFileSync(file, src);
   total += count;
-  console.log(`${count}\t${file}`);
+  console.info(`${count}\t${file}`);
 }
 console.error(`${mode}: ${total} rewrites in ${files.length} files`);

@@ -20,7 +20,7 @@ printf '{ "type": "module", "private": true }\n' > "$out/package.json"
 
 for entry in "${entries[@]}"; do
   deno info --json "$repo/scripts/$entry.ts" |
-    node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>{for(const m of JSON.parse(s).modules)if(m.local)console.log(m.local)})'
+    node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>{for(const m of JSON.parse(s).modules)if(m.local)console.info(m.local)})'
 done | sort -u | while read -r file; do
   rel="${file#"$repo"/}"
   mkdir -p "$out/$(dirname "$rel")"

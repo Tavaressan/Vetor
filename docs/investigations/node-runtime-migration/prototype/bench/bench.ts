@@ -41,9 +41,9 @@ for (let round = 0; round < runs + 3; round++) {
 }
 
 const pct = (xs: number[], q: number) => xs[Math.min(xs.length - 1, Math.floor(q * xs.length))];
-console.log(`runs=${runs}\tvariant\tmedian_ms\tp90_ms\tmean_ms`);
+console.info(`runs=${runs}\tvariant\tmedian_ms\tp90_ms\tmean_ms`);
 for (const v of variants) {
   const xs = samples.get(v.name)!.sort((a, b) => a - b);
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-  console.log(`\t${v.name}\t${pct(xs, 0.5).toFixed(1)}\t${pct(xs, 0.9).toFixed(1)}\t${mean.toFixed(1)}`);
+  console.info(`\t${v.name}\t${pct(xs, 0.5).toFixed(1)}\t${pct(xs, 0.9).toFixed(1)}\t${mean.toFixed(1)}`);
 }

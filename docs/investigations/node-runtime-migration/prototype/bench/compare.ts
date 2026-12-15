@@ -77,10 +77,10 @@ for (const c of cases) {
   const node = run(process.execPath, [`${port}/scripts/${c.script}.ts`, ...(c.args ?? [])], c.payload(f2), c.cwd === "root" ? f2.root : f2.wt);
   const same = deno.code === node.code && deno.stdout === node.stdout && deno.stderr === node.stderr;
   if (!same) mismatches++;
-  console.log(`${same ? "SAME" : "DIFF"}\texit=${deno.code}/${node.code}\t${c.script}: ${c.name}`);
+  console.info(`${same ? "SAME" : "DIFF"}\texit=${deno.code}/${node.code}\t${c.script}: ${c.name}`);
   if (!same) {
-    console.log(`  deno stdout=${JSON.stringify(deno.stdout.slice(0, 300))} stderr=${JSON.stringify(deno.stderr.slice(0, 300))}`);
-    console.log(`  node stdout=${JSON.stringify(node.stdout.slice(0, 300))} stderr=${JSON.stringify(node.stderr.slice(0, 300))}`);
+    console.info(`  deno stdout=${JSON.stringify(deno.stdout.slice(0, 300))} stderr=${JSON.stringify(deno.stderr.slice(0, 300))}`);
+    console.info(`  node stdout=${JSON.stringify(node.stdout.slice(0, 300))} stderr=${JSON.stringify(node.stderr.slice(0, 300))}`);
   }
 }
 
@@ -89,7 +89,7 @@ const sbDeno = run("deno", ["run", "--allow-read", `${repo}/scripts/skill-budget
 const sbNode = run(process.execPath, [`${port}/scripts/skill-budget.ts`, "--json"], "", repo);
 const sbSame = sbDeno.code === sbNode.code && sbDeno.stdout === sbNode.stdout;
 if (!sbSame) mismatches++;
-console.log(`${sbSame ? "SAME" : "DIFF"}\texit=${sbDeno.code}/${sbNode.code}\tskill-budget: --json on the repo (${sbDeno.stdout.length} bytes)`);
+console.info(`${sbSame ? "SAME" : "DIFF"}\texit=${sbDeno.code}/${sbNode.code}\tskill-budget: --json on the repo (${sbDeno.stdout.length} bytes)`);
 
-console.log(`${cases.length + 1} cases, ${mismatches} mismatches`);
+console.info(`${cases.length + 1} cases, ${mismatches} mismatches`);
 process.exit(mismatches === 0 ? 0 : 1);
