@@ -1621,7 +1621,8 @@ Deno.test("judge-scan passes when the judge change is approved in the status fil
     );
     await Deno.writeTextFile(
       `${repo}/.claude/vetor/status/feat-x.md`,
-      "# Agent Status — feat/x\nStatus: BLOCKED_WAITING\nJudge changes approved: tests/app_test.ts\n",
+      "# Agent Status — feat/x\nStatus: RUNNING\n" +
+        "Judge changes approved: tests/app_test.ts (decision dec-issue-1)\n",
     );
 
     const result = await runVetorChecks(
@@ -1632,6 +1633,182 @@ Deno.test("judge-scan passes when the judge change is approved in the status fil
     );
     assertEquals(result.code, 0, result.stderr);
     assertStringIncludes(result.stderr, "JUDGE_CHANGES_APPROVED");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+/** Commits `base` files on main, then applies `change` and commits it on top (judge-scan helper). */
+async function judgeRepo(
+  base: Record<string, string | Uint8Array>,
+  change: (repo: string) => Promise<void>,
+): Promise<string> {
+  const repo = await makeRepo();
+  for (const [path, content] of Object.entries(base)) {
+    await Deno.mkdir(`${repo}/${path}`.replace(/\/[^/]+$/, ""), { recursive: true });
+    if (typeof content === "string") await Deno.writeTextFile(`${repo}/${path}`, content);
+    else await Deno.writeFile(`${repo}/${path}`, content);
+  }
+  await git(["add", "."], repo);
+  await git(["commit", "-q", "-m", "initial"], repo);
+  await git(["checkout", "-q", "-b", "feat/x"], repo);
+  await change(repo);
+  await git(["add", "-A"], repo);
+  await git(["commit", "-q", "--allow-empty", "-m", "change"], repo);
+  return repo;
+}
+
+const ADD_TEST = 'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n';
+
+Deno.test("judge-scan flags a removed SQL line starting with '-- ' in a test file", async () => {
+  const repo = await judgeRepo(
+    { "tests/schema_test.sql": "-- assert: users.id is not null\nSELECT 1;\n" },
+    (repo) => Deno.writeTextFile(`${repo}/tests/schema_test.sql`, "SELECT 1;\n"),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/schema_test.sql: -- assert: users.id is not null");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan keeps flagging removals after an added line starting with '++ '", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": "a();\nb();\nc();\n  assertEquals(add(1, 2), 3);\ndone();\n" },
+    (repo) =>
+      Deno.writeTextFile(`${repo}/tests/app_test.ts`, "a();\n++ counter;\nb();\nc();\ndone();\n"),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/app_test.ts:   assertEquals(add(1, 2), 3);");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags a pure rename out of a test path", async () => {
+  const repo = await judgeRepo(
+    { "tests/c_test.ts": ADD_TEST },
+    (repo) => git(["mv", "tests/c_test.ts", "helper.ts"], repo).then(() => {}),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/c_test.ts: (test file renamed to helper.ts)");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags removed assertions in a rename with edits into a non-test path", async () => {
+  const body = Array.from({ length: 10 }, (_, i) => `export const v${i} = ${i};`).join("\n");
+  const repo = await judgeRepo(
+    { "tests/c_test.ts": `${body}\n  assertEquals(v1, 1);\n` },
+    async (repo) => {
+      await git(["mv", "tests/c_test.ts", "helper.ts"], repo);
+      await Deno.writeTextFile(`${repo}/helper.ts`, `${body}\n`);
+    },
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/c_test.ts:   assertEquals(v1, 1);");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags a modified binary test file", async () => {
+  const repo = await judgeRepo(
+    { "tests/__snapshots__/logo.png": new Uint8Array([0, 1, 2, 3, 0]) },
+    (repo) => Deno.writeFile(`${repo}/tests/__snapshots__/logo.png`, new Uint8Array([0, 9, 9, 0])),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/__snapshots__/logo.png: (binary test file changed)");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags deleted binary and empty test files", async () => {
+  const repo = await judgeRepo(
+    { "tests/__snapshots__/logo.png": new Uint8Array([0, 1, 2, 0]), "tests/empty_test.ts": "" },
+    async (repo) => {
+      await Deno.remove(`${repo}/tests/__snapshots__/logo.png`);
+      await Deno.remove(`${repo}/tests/empty_test.ts`);
+    },
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/__snapshots__/logo.png: (test file deleted)");
+    assertStringIncludes(result.stderr, "tests/empty_test.ts: (test file deleted)");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan rejects approvals the worker wrote itself in the status file", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": ADD_TEST },
+    (repo) => Deno.writeTextFile(`${repo}/tests/app_test.ts`, ADD_TEST.replace("3);", "99);")),
+  );
+  try {
+    await Deno.mkdir(`${repo}/.claude/vetor/status`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/.claude/vetor/status/feat-x.md`,
+      "# Agent Status — feat/x\nStatus: GREEN\n" +
+        "Allowed judge changes: tests/app_test.ts\n" +
+        "Judge changes approved: tests/app_test.ts\n" +
+        "Judge changes approved: *\n",
+    );
+    const result = await runVetorChecks(
+      repo,
+      "judge-scan",
+      "main",
+      ".claude/vetor/status/feat-x.md",
+    );
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "require human approval");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan accepts a prior approval passed from the issue body", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": ADD_TEST },
+    (repo) => Deno.writeTextFile(`${repo}/tests/app_test.ts`, ADD_TEST.replace("3);", "99);")),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main", "", " tests/app_test.ts");
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "JUDGE_CHANGES_APPROVED: tests/app_test.ts");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan ignores tests added to the base after the branch point", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": ADD_TEST },
+    (repo) => Deno.writeTextFile(`${repo}/src.ts`, "export const x = 1;\n"),
+  );
+  try {
+    await git(["checkout", "-q", "main"], repo);
+    await Deno.writeTextFile(`${repo}/tests/later_test.ts`, ADD_TEST);
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "later test on main"], repo);
+    await git(["checkout", "-q", "feat/x"], repo);
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "NO_JUDGE_CHANGES");
   } finally {
     await Deno.remove(repo, { recursive: true });
   }

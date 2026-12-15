@@ -459,3 +459,88 @@ Deno.test("issue #500: o avanço otimista recusa pendência sem timeout (bloquei
     assertMatch(await Deno.readTextFile(statusFile), /^Status: SUSPENDED$/m);
   });
 });
+
+// Issue #786 (RF-05 of docs/specs/verifiable-done-contract.md): judge-change approvals.
+
+const BLOCKED_WITH_APPROVAL = BLOCKED.replace(
+  "Recommendation:",
+  "Judge changes approved: tests/app_test.ts (decision dec-issue-1)\nRecommendation:",
+);
+
+Deno.test("issue #786: a human resolution records the judge-change approval with the decision id", async () => {
+  await withRoot(async (root) => {
+    const statusFile = await writeStatus(root, "feat-488-cache-redis", BLOCKED);
+    suspendBlocked({ root, statusFile, worktreePath: "/w", now: NOW });
+
+    resolveDecision({
+      root,
+      id: "dec-issue-488",
+      decision: "Usar biblioteca nativa redis-client",
+      judgeChangesApproved: "tests/app_test.ts, tests/b_test.ts",
+      now: NOW,
+    });
+
+    assertStringIncludes(
+      await Deno.readTextFile(statusFile),
+      "Judge changes approved: tests/app_test.ts, tests/b_test.ts (decision dec-issue-488)\n",
+    );
+  });
+});
+
+Deno.test("issue #786: an optimistic resolution neither carries nor sets a judge-change approval", async () => {
+  await withRoot(async (root) => {
+    const statusFile = await writeStatus(root, "feat-488-cache-redis", BLOCKED_WITH_APPROVAL);
+    suspendBlocked({ root, statusFile, worktreePath: "/w", timeoutSeconds: 60, now: NOW });
+
+    assertThrows(
+      () =>
+        resolveDecision({
+          root,
+          id: "dec-issue-488",
+          decision: "x (Recommended)",
+          optimistic: true,
+          judgeChangesApproved: "tests/app_test.ts",
+          now: NOW,
+        }),
+      Error,
+      "human resolution",
+    );
+    resolveDecision({
+      root,
+      id: "dec-issue-488",
+      decision: "x (Recommended)",
+      optimistic: true,
+      checkpointTag: "_vetor_checkpoint_x",
+      now: NOW,
+    });
+
+    assert(!(await Deno.readTextFile(statusFile)).includes("Judge changes approved"));
+  });
+});
+
+Deno.test("issue #786: the CLI refuses --approve-judge-changes without paths or with --optimistic", async () => {
+  await withRoot(async (root) => {
+    await run("git", ["branch", "feat/488-cache-redis"], root);
+    const statusFile = await writeStatus(root, "feat-488-cache-redis", BLOCKED);
+    suspendBlocked({ root, statusFile, worktreePath: "/w", timeoutSeconds: 60, now: NOW });
+    const base = ["run", "-A", CLI, "resolve", "--root", root, "--id", "dec-issue-488"];
+
+    const flagAsValue = await run(
+      "deno",
+      [...base, "--approve-judge-changes", "--option", "1"],
+      root,
+    );
+    assertEquals(flagAsValue.code, 1);
+    assertStringIncludes(flagAsValue.stderr, "--approve-judge-changes");
+
+    const optimistic = await run(
+      "deno",
+      [...base, "--optimistic", "--approve-judge-changes", "tests/app_test.ts"],
+      root,
+    );
+    assertEquals(optimistic.code, 1);
+    assertStringIncludes(optimistic.stderr, "--optimistic");
+    assertEquals((await run("git", ["tag", "--list", "_vetor_checkpoint_*"], root)).stdout, "");
+    assertEquals(loadInbox(root, NOW).pendingDecisions.length, 1);
+  });
+});
