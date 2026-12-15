@@ -195,7 +195,8 @@ acrescenta com anuência e sem alterar nada do que existe, e recomenda `/auto-mo
 does not exist until someone creates it. Only `/vetor:install` offers to create it; the coordinator
 never creates labels.
 
-1. Without `gh` or without a GitHub remote, record "not applicable" and move on.
+1. Without `gh`, without a GitHub remote, or if `gh label list` fails, record "not applicable" and
+   move on.
 2. If `gh label list --search needs-blueprint --json name` already shows it, change nothing and
    record "already existed".
 3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip" record "declined".

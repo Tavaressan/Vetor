@@ -85,25 +85,23 @@ Deno.test("invariante: os workers declaram que não fazem push, PR nem merge", (
 });
 
 Deno.test("invariant: install creates the needs-blueprint label only with consent", () => {
-  const unit = citationUnits(read("skills/install/SKILL.md")).find((u) =>
-    u.includes("gh label create")
-  );
-  assert(
-    unit?.includes("needs-blueprint"),
-    "install must cite creating the needs-blueprint label",
-  );
-  assert(
-    /AskUserQuestion/.test(read("skills/install/SKILL.md").split("### 2.e")[1] ?? ""),
-    "step 2.e must ask for consent via AskUserQuestion",
-  );
+  const install = read("skills/install/SKILL.md");
+  // Find the step by title, not by number: other steps may be renumbered (#703).
+  const start = install.search(/^### 2\.[a-z] — Offer the `needs-blueprint` label/m);
+  assert(start >= 0, "install must have a step that offers the needs-blueprint label");
+  const rest = install.slice(start + 4);
+  const step = rest.slice(0, rest.search(/^### /m));
+  assert(step.includes("gh label create needs-blueprint"), "the step must create needs-blueprint");
+  assert(/AskUserQuestion/.test(step), "the step must ask for consent via AskUserQuestion");
 });
 
 Deno.test("invariante: nenhuma skill ou agent instrui a criar labels", () => {
   for (const file of promptFiles) {
-    // Only /vetor:install may create the needs-blueprint label, and only with user consent (#773).
-    if (file === "skills/install/SKILL.md") continue;
     for (const unit of citationUnits(read(file))) {
-      if (unit.includes("gh label create")) {
+      // Only /vetor:install may create the needs-blueprint label, and only with consent (#773).
+      const allowed = file === "skills/install/SKILL.md" &&
+        unit.includes("gh label create needs-blueprint");
+      if (unit.includes("gh label create") && !allowed) {
         assert(NEGATION.test(unit), `${file} cita gh label create fora de uma proibição: ${unit}`);
       }
     }
