@@ -1533,3 +1533,106 @@ Deno.test("debug-scan falha com base inexistente e cita a ref — issue #759", a
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+Deno.test("judge-scan fails when a pre-existing test assertion is modified", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 99);\n});\n',
+    );
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1);
+    assertStringIncludes(result.stderr, "tests/app_test.ts");
+    assertStringIncludes(
+      result.stderr,
+      "pre-existing test/assertion changes require human approval",
+    );
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan fails when a pre-existing test is deleted", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(`${repo}/tests/app_test.ts`, "");
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1);
+    assertStringIncludes(result.stderr, "tests/app_test.ts");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan passes when only new tests are added", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n\nDeno.test("subtracts", () => {\n  assertEquals(sub(3, 1), 2);\n});\n',
+    );
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "NO_JUDGE_CHANGES");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan passes when the judge change is approved in the status file", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.mkdir(`${repo}/.claude/vetor/status`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 99);\n});\n',
+    );
+    await Deno.writeTextFile(
+      `${repo}/.claude/vetor/status/feat-x.md`,
+      "# Agent Status — feat/x\nStatus: BLOCKED_WAITING\nJudge changes approved: tests/app_test.ts\n",
+    );
+
+    const result = await runVetorChecks(
+      repo,
+      "judge-scan",
+      "main",
+      ".claude/vetor/status/feat-x.md",
+    );
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "JUDGE_CHANGES_APPROVED");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});

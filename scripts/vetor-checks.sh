@@ -159,6 +159,18 @@ _vc_prepare() {
   "$SELF" migrations --against "origin/$default" || return 1
   "$SELF" debug-scan "origin/$default" || return 1
   "$SELF" placeholder-scan "origin/$default" --closes "$(IFS=,; echo "${issues[*]}")" || return 1
+  # RF-05: prior approval from the issue Done contract (Allowed judge changes: ...).
+  local allowed_judge="" issue_body=""
+  for n in "${issues[@]}"; do
+    issue_body=$(gh issue view "$n" --json body -q .body 2>/dev/null || true)
+    if [ -n "$issue_body" ]; then
+      local allowed_line
+      allowed_line=$(printf '%s\n' "$issue_body" | grep -m1 '^Allowed judge changes:' || true)
+      [ -n "$allowed_line" ] && allowed_judge="${allowed_judge:+$allowed_judge,}${allowed_line#Allowed judge changes:}"
+    fi
+  done
+  local judge_approval=""
+  judge_approval=$("$SELF" judge-scan "origin/$default" "$status_file" "$allowed_judge") || return 1
 
   # 3. Testes locais (#542: pula quando HEAD == SHA testado no GREEN e o sync não trouxe nada)
   local tested_line tested_sha="" tested_cmd="" tests_summary="" dirty
@@ -236,6 +248,10 @@ _vc_prepare() {
       local worker_decisions
       worker_decisions=$("$SELF" decisions "$status_file") || worker_decisions=""
       [ -n "$worker_decisions" ] && { echo; echo "## Worker decisions"; printf '%s\n' "$worker_decisions"; }
+      if [[ "$judge_approval" == JUDGE_CHANGES_APPROVED:* ]]; then
+        echo; echo "## Approved judge changes"
+        echo "- ${judge_approval#JUDGE_CHANGES_APPROVED: }"
+      fi
       echo; echo "## Related issue"
       for n in "${issues[@]}"; do echo "Closes #$n"; done
       echo; echo "🤖 Generated with [Claude Code](https://claude.ai/code)"
@@ -570,6 +586,29 @@ case "$cmd" in
       printf '%s' "$rejects" >&2
       exit 1
     fi
+    ;;
+
+  judge-scan)
+    # RF-05 (docs/specs/verifiable-done-contract.md): rejects diffs that modify or remove
+    # pre-existing tests/assertions unless the judge changes are approved.
+    # usage: judge-scan <base-branch> [status-file] [approved-csv]
+    base="${2:?uso: vetor-checks.sh judge-scan <base-branch> [status-file] [approved-csv]}"
+    status_file="${3:-}"
+    approved_csv="${4:-}"
+    if ! diff_out=$(git diff --src-prefix=a/ --dst-prefix=b/ "$base" 2>/dev/null); then
+      echo "FAILED: git diff against base '$base' failed; cannot scan for judge changes (check that the ref exists)" >&2
+      exit 1
+    fi
+    script_dir=$(cd "$(dirname "$0")" && pwd -P)
+    args=(--diff-file -)
+    if [ -n "$status_file" ]; then
+      args+=(--status-file "$status_file")
+    fi
+    if [ -n "$approved_csv" ]; then
+      args+=(--approved "$approved_csv")
+    fi
+    printf '%s' "$diff_out" | deno run -A "$script_dir/lib/judge-changes.ts" "${args[@]}"
+    exit $?
     ;;
 
   check-disjoint)

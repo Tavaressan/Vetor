@@ -296,6 +296,8 @@ export interface ResolveInput {
   /** Decisão tomada pelo temporizador, não pelo humano: ganha a tag `[OPTIMISTIC_DECISION]`. */
   optimistic?: boolean;
   checkpointTag?: string;
+  /** RF-05: comma-separated paths of approved judge changes, preserved in the resumed status file. */
+  judgeChangesApproved?: string;
   now?: Date;
 }
 
@@ -333,7 +335,9 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
     ? `[OPTIMISTIC_DECISION] ${id}: sem resposta em ${entry.timeoutSeconds}s, aplicada a opção ` +
       `(Recommended); checkpoint ${input.checkpointTag ?? "indisponível"}`
     : `Decisão humana recebida (${id})`;
-  const resumed = [
+  const judgeApproval = input.judgeChangesApproved ??
+    field(current.split("\n"), "Judge changes approved");
+  const resumedLines = [
     header,
     `Updated: ${now.toISOString()}`,
     "Status: RUNNING",
@@ -341,8 +345,9 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
     `Last action: ${lastAction}`,
     `${input.optimistic ? "Decisão otimista" : "Decisão humana"}: ${decision}`,
     "Next: retomar a iteração no worktree com a decisão acima",
-    "",
-  ].join("\n");
+  ];
+  if (judgeApproval) resumedLines.push(`Judge changes approved: ${judgeApproval}`);
+  const resumed = `${resumedLines.join("\n")}\n`;
 
   inbox.pendingDecisions = inbox.pendingDecisions.filter((candidate) => candidate.id !== id);
   writeInbox(root, inbox);

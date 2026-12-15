@@ -130,8 +130,22 @@ async function resolve(args: string[]): Promise<void> {
       `Checkpoint do Vetor antes do avanço otimista (${id})`,
     )
     : undefined;
-  const resolved = resolveDecision({ root, id, decision, optimistic, checkpointTag, now });
-  print({ ...resolved, decision, checkpointTag: checkpointTag ?? null });
+  const judgeChangesApproved = flagValue(args, "--approve-judge-changes");
+  const resolved = resolveDecision({
+    root,
+    id,
+    decision,
+    optimistic,
+    checkpointTag,
+    judgeChangesApproved,
+    now,
+  });
+  print({
+    ...resolved,
+    decision,
+    checkpointTag: checkpointTag ?? null,
+    judgeChangesApproved: judgeChangesApproved ?? null,
+  });
 }
 
 async function drop(args: string[]): Promise<void> {
