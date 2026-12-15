@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { fileURLToPath } from "node:url";
-import { resolveDecision, suspendBlocked } from "../lib/decision-inbox.ts";
+import { loadInbox, resolveDecision, suspendBlocked } from "../lib/decision-inbox.ts";
 
 // Issue #800: judge-change approvals must outlive status-file rewrites.
 
@@ -164,6 +164,67 @@ Deno.test("issue #800: a deleted non-ASCII test path is reported and approvable 
     });
     await Deno.writeTextFile(statusFile, "# Agent Status — feat/800-x\nStatus: RUNNING\n");
     assertEquals((await judgeScan(repo, statusFile)).code, 0);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("issue #800: clean-status removes the sidecar so an old approval does not outlive the branch", async () => {
+  const { repo, statusFile } = await setup({ "tests/a_test.ts": T }, modify("tests/a_test.ts"));
+  try {
+    resolveDecision({
+      root: repo,
+      id: "dec-issue-800",
+      decision: "Native client",
+      judgeChangesApproved: "tests/a_test.ts",
+      now: NOW,
+    });
+    const sidecar = statusFile.replace(/\.md$/, ".judge-approvals");
+    await Deno.stat(sidecar);
+
+    await sh("bash", [SCRIPT, "clean-status", "feat/800-x"], repo);
+    assertEquals(await Deno.stat(sidecar).then(() => true, () => false), false);
+
+    // A fresh status file for the same branch must not see the old approval.
+    await Deno.writeTextFile(statusFile, "# Agent Status — feat/800-x\nStatus: RUNNING\n");
+    assertEquals((await judgeScan(repo, statusFile)).code, 1);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("issue #800: a hand-written sidecar line is accepted (accidental-edit guard, not a forgery defense)", async () => {
+  const { repo, statusFile } = await setup({ "tests/a_test.ts": T }, modify("tests/a_test.ts"));
+  try {
+    await Deno.writeTextFile(
+      statusFile.replace(/\.md$/, ".judge-approvals"),
+      "Judge changes approved: tests/a_test.ts (decision dec-hand-written)\n",
+    );
+    assertEquals((await judgeScan(repo, statusFile)).code, 0);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("issue #800: a failed sidecar append leaves the inbox entry in place", async () => {
+  const { repo, statusFile } = await setup({ "tests/a_test.ts": T }, modify("tests/a_test.ts"));
+  try {
+    // A directory at the sidecar path makes the append fail.
+    await Deno.mkdir(statusFile.replace(/\.md$/, ".judge-approvals"));
+    let threw = false;
+    try {
+      resolveDecision({
+        root: repo,
+        id: "dec-issue-800",
+        decision: "Native client",
+        judgeChangesApproved: "tests/a_test.ts",
+        now: NOW,
+      });
+    } catch {
+      threw = true;
+    }
+    assertEquals(threw, true);
+    assertEquals(loadInbox(repo, NOW).pendingDecisions.length, 1);
   } finally {
     await Deno.remove(repo, { recursive: true });
   }

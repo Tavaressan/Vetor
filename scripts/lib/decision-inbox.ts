@@ -367,12 +367,13 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
   if (judgeApproval) resumedLines.push(judgeApproval);
   const resumed = `${resumedLines.join("\n")}\n`;
 
-  inbox.pendingDecisions = inbox.pendingDecisions.filter((candidate) => candidate.id !== id);
-  writeInbox(root, inbox);
-  writeAtomic(statusFile, resumed);
-  // Durable copy: workers and `prepare` rewrite the status file, the sidecar is never rewritten.
+  // Durable copy first: if the append fails, the inbox entry is still there. Workers and
+  // `prepare` rewrite the status file; the sidecar is never rewritten.
   if (!input.optimistic && input.judgeChangesApproved !== undefined && judgeApproval) {
     appendJudgeApproval(statusFile, judgeApproval);
   }
+  inbox.pendingDecisions = inbox.pendingDecisions.filter((candidate) => candidate.id !== id);
+  writeInbox(root, inbox);
+  writeAtomic(statusFile, resumed);
   return entry;
 }

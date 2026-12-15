@@ -193,16 +193,7 @@ export function judgeApprovalsPath(statusFile: string): string {
 /** Appends an approval line to the sidecar, keeping the earlier approvals. */
 export function appendJudgeApproval(statusFile: string, line: string): void {
   const path = judgeApprovalsPath(statusFile);
-  let existing = "";
-  try {
-    existing = Deno.readTextFileSync(path);
-  } catch {
-    // No sidecar yet.
-  }
-  Deno.writeTextFileSync(
-    path,
-    `${existing}${existing && !existing.endsWith("\n") ? "\n" : ""}${line}\n`,
-  );
+  Deno.writeTextFileSync(path, `${line}\n`, { append: true });
 }
 
 /** Returns the Decision Inbox approval line from a status file, if any. */

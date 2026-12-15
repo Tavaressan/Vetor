@@ -1094,6 +1094,7 @@ case "$cmd" in
     status_dir="$ROOT/.claude/vetor/status"
     rm -f "$status_dir/${sanitized}.md"
     rm -f "$status_dir/${sanitized}.md.stopguard"
+    rm -f "$status_dir/${sanitized}.judge-approvals"
     rm -f "$status_dir/${sanitized}-touched-files.json"
     rm -f "$status_dir/${sanitized}-preship.json"
     rm -f "$status_dir/${sanitized}-review.md"
