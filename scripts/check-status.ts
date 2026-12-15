@@ -15,6 +15,7 @@
 // worktree. Exit 0 = terminal; 1 = não terminal ou ausente; 2 = cwd fora de um worktree linkado.
 
 import { recordWorker } from "./lib/worker-metrics-store.ts";
+import { evidenceGaps, issueNumbersFor, loadDoneContracts } from "./lib/done-contract.ts";
 import {
   effectiveStatus,
   isTerminal,
@@ -83,6 +84,24 @@ function recordMetrics(wt: WorktreeInfo, input: HookInput): void {
   } catch { /* metrics are optional */ }
 }
 
+/** RF-03 (#787): GREEN needs the evidence the issue's done contract asks for. Exits 1 on gaps. */
+async function verifyDoneContract(wt: WorktreeInfo, path: string): Promise<void> {
+  const statusText = Deno.readTextFileSync(path);
+  const issues = issueNumbersFor(wt.branch, statusText);
+  if (issues.length === 0) return;
+  const { contracts, notes } = await loadDoneContracts(issues, wt.toplevel);
+  for (const note of notes) console.error(`[vetor] ${note}`);
+  const gaps = evidenceGaps(contracts, statusText);
+  if (gaps.length === 0) return;
+  console.error(
+    `[vetor] ERROR: GREEN lacks the evidence the done contract asks for (${path}):\n` +
+      gaps.map((gap) => `  - ${gap}`).join("\n") +
+      "\nWrite an `Evidence:` block with one `- <item>: <value or path>` line per item and per " +
+      "protected behavior, or set the Status to BLOCKED_WAITING.",
+  );
+  Deno.exit(1);
+}
+
 async function verify(cwd: string): Promise<never> {
   const wt = await resolveWorktree(cwd);
   if (!wt?.isLinked) {
@@ -90,6 +109,7 @@ async function verify(cwd: string): Promise<never> {
     Deno.exit(2);
   }
   const { path, status } = effectiveStatus(wt.root, wt.branch, wt.toplevel);
+  if (status === "GREEN") await verifyDoneContract(wt, path);
   if (isTerminal(status)) {
     console.log(`Status terminal: ${status} (${path})`);
     Deno.exit(0);

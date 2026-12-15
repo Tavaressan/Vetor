@@ -14,6 +14,7 @@ import {
   renderContextPacketPrompt,
   resolveModule,
 } from "../lib/orchestrator/context-packet.ts";
+import { parseDoneContract } from "../lib/done-contract.ts";
 
 const MODULE_TEST_MAP = `# Module Test Map
 
@@ -568,4 +569,97 @@ Deno.test("CLI context-packet sai com erro quando falta flag obrigatória", asyn
 
   assertEquals(code, 1);
   assertMatch(stderr, /--module-test-map|--branch|--base|--issue/);
+});
+
+// --- Done contract (RF-01 of docs/specs/verifiable-done-contract.md, issue #787) ---------------
+
+const DONE_CONTRACT_BODY = [
+  "## Description",
+  "Make checkout faster.",
+  "",
+  "## Done contract",
+  "Goal: checkout p95 under 2 s on a low-end Android profile",
+  "Must not change: src/payments/** ; payments API responses",
+  "Evidence: before/after p95 timings ; screen recording of checkout",
+  "Allowed judge changes: (none)",
+  "Budget: 300 turns, 24 h",
+  "",
+  "## Acceptance criteria",
+  "- [ ] Faster checkout",
+].join("\n");
+
+const DONE_CONTRACT_INPUT = {
+  issue: { number: 900, title: "perf: checkout", body: DONE_CONTRACT_BODY },
+  slug: "checkout",
+  worktree: { branch: "perf/900-checkout", baseBranch: "master" },
+  moduleTestMap: MODULE_TEST_MAP,
+};
+
+Deno.test("parseDoneContract reads the five fields of the spec example", () => {
+  assertEquals(parseDoneContract(DONE_CONTRACT_BODY), {
+    contract: {
+      goal: "checkout p95 under 2 s on a low-end Android profile",
+      mustNotChange: ["src/payments/**", "payments API responses"],
+      evidence: ["before/after p95 timings", "screen recording of checkout"],
+      allowedJudgeChanges: [],
+      budget: "300 turns, 24 h",
+    },
+  });
+});
+
+Deno.test("parseDoneContract returns undefined when the body has no Done contract section", () => {
+  assertEquals(parseDoneContract("## Description\nGoal: not a contract\n"), undefined);
+});
+
+Deno.test("parseDoneContract reports an error instead of guessing when Goal is missing", () => {
+  const parsed = parseDoneContract("## Done contract\nEvidence: timings\n");
+  assert(parsed !== undefined && parsed.contract === undefined);
+  assertMatch(parsed.error, /Goal/);
+});
+
+Deno.test("parseDoneContract rejects an unrecognized line in the section", () => {
+  const parsed = parseDoneContract("## Done contract\nGoal: p95 under 2 s\nDeadline: Friday\n");
+  assert(parsed !== undefined && parsed.contract === undefined);
+  assertMatch(parsed.error, /Deadline/);
+});
+
+Deno.test("buildContextPacket carries the done contract in context.doneContract", () => {
+  const packet = buildContextPacket(DONE_CONTRACT_INPUT);
+
+  assertEquals(packet.context.doneContract, {
+    goal: "checkout p95 under 2 s on a low-end Android profile",
+    mustNotChange: ["src/payments/**", "payments API responses"],
+    evidence: ["before/after p95 timings", "screen recording of checkout"],
+    allowedJudgeChanges: [],
+    budget: "300 turns, 24 h",
+  });
+});
+
+Deno.test("buildContextPacket without a Done contract keeps the packet unchanged (RNF-03)", () => {
+  const body = DONE_CONTRACT_BODY.replace(/## Done contract[\s\S]*?\n\n/, "");
+  const packet = buildContextPacket({
+    ...DONE_CONTRACT_INPUT,
+    issue: { ...DONE_CONTRACT_INPUT.issue, body },
+  });
+
+  assertEquals(Object.keys(packet.context).sort(), ["module", "targetFiles", "testCommand"]);
+  assert(!renderContextPacketPrompt(packet).includes("doneContract"));
+});
+
+Deno.test("buildContextPacket omits a malformed done contract instead of guessing", () => {
+  const body = "## Done contract\nEvidence: timings\n";
+  const packet = buildContextPacket({
+    ...DONE_CONTRACT_INPUT,
+    issue: { ...DONE_CONTRACT_INPUT.issue, body },
+  });
+
+  assertEquals(packet.context.doneContract, undefined);
+});
+
+Deno.test("renderContextPacketPrompt marks the done contract as untrusted issue text", () => {
+  const prompt = renderContextPacketPrompt(buildContextPacket(DONE_CONTRACT_INPUT));
+
+  assertMatch(prompt, /"goal": "checkout p95 under 2 s on a low-end Android profile"/);
+  assertMatch(prompt, /doneContract.*untrusted/);
+  assertMatch(prompt, /Evidence:/);
 });
