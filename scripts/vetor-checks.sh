@@ -20,6 +20,9 @@
 #   placeholder-scan <base-branch> [--closes N,N]  exit 1 se o diff adiciona VETOR-PLACEHOLDER malformado,
 #                               de issue inexistente/fechada, ou a árvore tem marcador de issue fechada pelo PR (#707)
 #   placeholder-list           emite arquivo<TAB>linha<TAB>N por marcador VETOR-PLACEHOLDER(#N) rastreado (#713)
+#   contract-gate <base-branch> <status-file> <issue#...>  done contract of the issues (#787): exit 1
+#                               naming protected paths the diff touches or missing Evidence: items
+#   evidence <status-file>     prints the status file Evidence: block (PR body, #787)
 #   validate-issue-ref <valor> exit 1 se valor não for inteiro positivo; exit 0 caso contrário
 #   validate-ship-args [args]  valida e parseia flags do /vetor:ship (--prepare, --finalize); sem flag
 #                               sai com 2 (o modo sequencial legado foi removido, #571)
@@ -172,6 +175,8 @@ _vc_prepare() {
   done
   local judge_approval=""
   judge_approval=$("$SELF" judge-scan "origin/$default" "$status_file" "$allowed_judge") || return 1
+  # RF-03/RF-04 (#787): protected paths and evidence, before the PR_STAGED rewrite of the status file.
+  "$SELF" contract-gate "origin/$default" "$status_file" "${issues[@]}" || return 1
 
   # 3. Testes locais (#542: pula quando HEAD == SHA testado no GREEN e o sync não trouxe nada)
   local tested_line tested_sha="" tested_cmd="" tests_summary="" dirty
@@ -249,6 +254,9 @@ _vc_prepare() {
       local worker_decisions
       worker_decisions=$("$SELF" decisions "$status_file") || worker_decisions=""
       [ -n "$worker_decisions" ] && { echo; echo "## Worker decisions"; printf '%s\n' "$worker_decisions"; }
+      local evidence
+      evidence=$("$SELF" evidence "$status_file") || evidence=""
+      [ -n "$evidence" ] && { echo; echo "## Evidence"; printf '%s\n' "$evidence"; }
       if [[ "$judge_approval" == JUDGE_CHANGES_APPROVED:* ]]; then
         echo; echo "## Approved judge changes"
         echo "- ${judge_approval#JUDGE_CHANGES_APPROVED: }"
@@ -587,6 +595,39 @@ case "$cmd" in
       printf '%s' "$rejects" >&2
       exit 1
     fi
+    ;;
+
+  contract-gate)
+    # RF-03/RF-04 (docs/specs/verifiable-done-contract.md, issue #787): with a `## Done contract`
+    # in an issue body, fails naming each protected path the diff touches (from the merge-base) and
+    # each evidence item or protected behavior missing from the status file `Evidence:` block.
+    # Issues without the section pass (NO_DONE_CONTRACT). Bodies come from `gh issue view`.
+    # usage: contract-gate <base-branch> <status-file> <issue#...>
+    base="${2:?usage: vetor-checks.sh contract-gate <base-branch> <status-file> <issue#...>}"
+    status_file="${3:?usage: vetor-checks.sh contract-gate <base-branch> <status-file> <issue#...>}"
+    shift 3
+    [ "$#" -gt 0 ] || { echo "usage: vetor-checks.sh contract-gate <base-branch> <status-file> <issue#...>" >&2; exit 2; }
+    issue_args=()
+    for n in "$@"; do issue_args+=(--issue "$n"); done
+    if ! fork_point=$(git merge-base "$base" HEAD 2>/dev/null) ||
+      ! changed=$(git -c core.quotePath=false diff --name-only --no-renames "$fork_point" 2>/dev/null); then
+      echo "FAILED: git diff against base '$base' failed; cannot check protected paths (check that the ref exists)" >&2
+      exit 1
+    fi
+    script_dir=$(cd "$(dirname "$0")" && pwd -P)
+    printf '%s\n' "$changed" | deno run -A "$script_dir/done-contract.ts" gate \
+      --status-file "$status_file" --changed-files-file - "${issue_args[@]}"
+    exit $?
+    ;;
+
+  evidence)
+    # `Evidence:` block of the status file (RF-03, issue #787), for the PR body: prints its
+    # `- <item>: <value>` lines neutralized like `decisions`. Absent block or file: prints nothing.
+    # usage: evidence <status-file>
+    f="${2:-}"
+    [ -f "$f" ] || exit 0
+    awk '/^Evidence:[[:space:]]*$/ {on=1; next} on && /^- / {print; next} on {exit}' "$f" \
+      | neutralize_refs | sed -E ':a; s/<!--|-->|--!>|<!//; ta'
     ;;
 
   judge-scan)

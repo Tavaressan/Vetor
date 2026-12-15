@@ -1,0 +1,55 @@
+# Coordinator — done contract flags
+
+> Read on demand by the coordinator `SKILL.md` (Phase 1, before the plan). Spec:
+> `docs/specs/verifiable-done-contract.md`, RF-01 and RF-02 (issue #787). `$SKILL_DIR` resolves from
+> the `coordinator` skill directory.
+
+An issue may carry a `## Done contract` section (`Goal:`, `Must not change:`, `Evidence:`,
+`Allowed judge changes:`, `Budget:`). The ContextPacket CLI copies it into `context.doneContract`
+on its own; issues without the section are dispatched as before.
+
+## Plan flags (RF-02)
+
+For each candidate issue, run:
+
+```bash
+deno run -A "$SKILL_DIR/../../scripts/done-contract.ts" flag --issue <N>
+```
+
+- No output: nothing to add.
+- Each output line `#<N>: ⚠️ <note>` goes into the issue's "Ação" column, after the action it already
+  has (e.g. `Despachar (⚠️ done contract goal not measurable ...; suggested rewrite: ...)`), and
+  into the Coordinator Report.
+- Notes cover a goal with no number, comparison or observable state (with a suggested rewrite) and a
+  malformed section (dispatched without the contract, never guessed; `prepare` will refuse it until
+  the issue is fixed).
+- Flags **never** block dispatch, in interactive mode or in `--headless`; do not ask about them.
+
+## Section format
+
+```markdown
+## Done contract
+Goal: checkout p95 under 2 s on a low-end Android profile
+Must not change: `src/payments/**` ; path: docs/payment notes.md ; Makefile ; payments API responses
+Evidence: before/after p95 timings ; screen recording of checkout
+Allowed judge changes: (none)
+Budget: 300 turns, 24 h
+```
+
+- Lists are separated by `;`. The section ends at the next `#` or `##` heading; `###` subheadings
+  and blank lines inside it are skipped. Any other line that is not one of the five fields makes the
+  section malformed.
+- A `Must not change` item is a **path** when it is wrapped in backticks or starts with `path:`
+  (always, spaces allowed), when it has no spaces and has a `/`, a glob character or a file
+  extension, or when the repository knows it as a file or directory (`git ls-files`, plus the
+  changed files, so `Makefile` or `src` count). Anything else is a **behavior**, which needs an
+  `Evidence:` line. Use backticks or `path:` whenever a path could read as a behavior.
+
+## What the worker and `prepare` enforce
+
+- `verify-status` rejects `GREEN` when the contract asks for evidence and the status file
+  `Evidence:` block is absent or lists an item as `missing` (`agent-status.template.md`).
+- `prepare` runs `vetor-checks.sh contract-gate`: it fails naming each protected path the diff
+  touches, re-checks the evidence, and quotes the `Evidence:` block in the PR body. It fails closed:
+  a malformed section or an issue lookup that fails or exceeds 10 s also stops it, naming the issue.
+  `verify-status` only warns in those two cases.

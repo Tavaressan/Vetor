@@ -16,6 +16,12 @@
 
 import { recordWorker } from "./lib/worker-metrics-store.ts";
 import {
+  evidenceGaps,
+  gitKnownFiles,
+  issueNumbersFor,
+  loadDoneContracts,
+} from "./lib/done-contract.ts";
+import {
   effectiveStatus,
   isTerminal,
   prepareFailedMarkerPath,
@@ -83,6 +89,32 @@ function recordMetrics(wt: WorktreeInfo, input: HookInput): void {
   } catch { /* metrics are optional */ }
 }
 
+/** RF-03 (#787): GREEN needs the evidence the issue's done contract asks for. Exits 1 on gaps. */
+async function verifyDoneContract(wt: WorktreeInfo, path: string): Promise<void> {
+  const statusText = Deno.readTextFileSync(path);
+  const issues = issueNumbersFor(wt.branch, statusText);
+  if (issues.length === 0) return;
+  // Malformed sections and failed lookups only warn here; `prepare` (contract-gate) fails closed.
+  const { contracts, malformed, lookupFailed } = await loadDoneContracts(issues, wt.toplevel);
+  for (const issue of lookupFailed) {
+    console.error(
+      `[vetor] note: gh issue view #${issue} failed; its done contract was not checked`,
+    );
+  }
+  for (const { issue, error } of malformed) {
+    console.error(`[vetor] note: #${issue}: ${error}; contract ignored (prepare will fail)`);
+  }
+  const gaps = evidenceGaps(contracts, statusText, await gitKnownFiles(wt.toplevel));
+  if (gaps.length === 0) return;
+  console.error(
+    `[vetor] ERROR: GREEN lacks the evidence the done contract asks for (${path}):\n` +
+      gaps.map((gap) => `  - ${gap}`).join("\n") +
+      "\nWrite an `Evidence:` block with one `- <item>: <value or path>` line per item and per " +
+      "protected behavior, or set the Status to BLOCKED_WAITING.",
+  );
+  Deno.exit(1);
+}
+
 async function verify(cwd: string): Promise<never> {
   const wt = await resolveWorktree(cwd);
   if (!wt?.isLinked) {
@@ -90,6 +122,7 @@ async function verify(cwd: string): Promise<never> {
     Deno.exit(2);
   }
   const { path, status } = effectiveStatus(wt.root, wt.branch, wt.toplevel);
+  if (status === "GREEN") await verifyDoneContract(wt, path);
   if (isTerminal(status)) {
     console.log(`Status terminal: ${status} (${path})`);
     Deno.exit(0);

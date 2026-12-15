@@ -367,3 +367,73 @@ Deno.test("check-status não grava métricas enquanto o worker é bloqueado (sta
     await Deno.remove(root, { recursive: true });
   }
 });
+
+// --- Done contract evidence gate in --verify (#787), with a hermetic fake `gh` -----------------
+
+async function runVerifyWithGh(
+  cwd: string,
+  bodies: Record<number, string>,
+): Promise<{ code: number; out: string }> {
+  const bin = await Deno.makeTempDir();
+  try {
+    for (const [n, body] of Object.entries(bodies)) {
+      await Deno.writeTextFile(`${bin}/body-${n}.md`, body);
+    }
+    await Deno.writeTextFile(
+      `${bin}/gh`,
+      `#!/usr/bin/env bash\nf="${bin}/body-$3.md"\n[ -f "$f" ] || exit 1\ncat "$f"\n`,
+    );
+    await Deno.chmod(`${bin}/gh`, 0o755);
+    const out = await new Deno.Command("deno", {
+      args: ["run", "-A", SCRIPT, "--verify"],
+      cwd,
+      env: { PATH: `${bin}:${Deno.env.get("PATH") ?? ""}` },
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    return { code: out.code, out: dec.decode(out.stdout) + dec.decode(out.stderr) };
+  } finally {
+    await Deno.remove(bin, { recursive: true });
+  }
+}
+
+const EVIDENCE_CONTRACT = "## Done contract\nGoal: p95 under 2 s\nEvidence: timings\n";
+
+Deno.test("check-status --verify rejects GREEN without the evidence the done contract asks for", async () => {
+  const { root, worktreePath } = await makeLinkedWorktree("feat/61-a");
+  try {
+    await writeRootStatus(root, "feat/61-a", "GREEN");
+    const missing = await runVerifyWithGh(worktreePath, { 61: EVIDENCE_CONTRACT });
+    assertEquals(missing.code, 1, missing.out);
+    assertStringIncludes(missing.out, "timings");
+
+    await Deno.writeTextFile(
+      `${root}/.claude/vetor/status/feat-61-a.md`,
+      "Status: GREEN\nEvidence:\n- timings: 3.4 s -> 1.7 s\n",
+    );
+    const ok = await runVerifyWithGh(worktreePath, { 61: EVIDENCE_CONTRACT });
+    assertEquals(ok.code, 0, ok.out);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("check-status --verify only warns when gh fails or the contract is malformed", async () => {
+  const { root, worktreePath } = await makeLinkedWorktree("feat/62-b");
+  try {
+    await writeRootStatus(root, "feat/62-b", "GREEN");
+    const failed = await runVerifyWithGh(worktreePath, {});
+    assertEquals(failed.code, 0, failed.out);
+    assertStringIncludes(failed.out, "#62");
+
+    const malformed = await runVerifyWithGh(worktreePath, {
+      62: "## Done contract\nBudget: 1 h\n",
+    });
+    assertEquals(malformed.code, 0, malformed.out);
+    assertStringIncludes(malformed.out, "Goal");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
