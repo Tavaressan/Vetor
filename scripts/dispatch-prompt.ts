@@ -7,9 +7,12 @@
 //     --branch <b> --base <default> --status-file <abs> [--module-test-map <path>] \
 //     [--slug <s>] [--worktree <p>] [--repo-root <p>] [--wave <n>] [--spike <N,M>] [--pr <n>] \
 //     [--micro-spec <N>=<path>,...] [--env-failures "a|b"] [--reason <texto>] [--trailer <linha>] \
-//     [--test-commands "mod=cmd<newline>mod=cmd"] [--issue-json <path>]
+//     [--test-commands "mod=cmd<newline>mod=cmd"] [--issue-json <path>] [--whole-outcome]
 // `--module-test-map` é obrigatório só no papel worker. `--issue-json` aponta para um array
 // `[{number,title,body}]` (uso offline e testes).
+// `--whole-outcome` (worker, one issue; #789): checks the request with `checkWholeOutcome` and exits 1
+// without a prompt when it has no measurable goal or no evidence. Otherwise the packet carries the
+// paragraph and budget, and the prompt carries the budget with an absolute deadline (now + hours).
 
 import {
   fail,
@@ -32,6 +35,11 @@ import {
   issueSlug,
 } from "./lib/orchestrator/dispatch-prompt.ts";
 import { validateMicroSpec } from "./lib/orchestrator/micro-spec.ts";
+import {
+  checkWholeOutcome,
+  type WholeOutcome,
+  type WholeOutcomeDispatch,
+} from "./lib/orchestrator/whole-outcome.ts";
 
 function numberList(raw: string | undefined, flag: string): number[] {
   return (raw ?? "").split(",").map((v) => v.trim()).filter(Boolean).map((v) => {
@@ -141,6 +149,23 @@ if (import.meta.main) {
     microSpec: microSpecs.get(i.number),
   }));
 
+  let wholeOutcome: WholeOutcome | undefined;
+  let wholeOutcomeDispatch: WholeOutcomeDispatch | undefined;
+  if (args.includes("--whole-outcome")) {
+    const checked = checkWholeOutcome(issues[0].body);
+    if (!checked.ok) {
+      fail([checked.message, ...checked.reasons.map((reason) => `  - ${reason}`)].join("\n"));
+    }
+    wholeOutcome = { request: checked.request, ...(checked.budget && { budget: checked.budget }) };
+    const hours = checked.budget?.deadlineHours;
+    wholeOutcomeDispatch = {
+      ...(checked.budget && { budget: checked.budget }),
+      ...(hours !== undefined && {
+        deadline: new Date(Date.now() + hours * 3_600_000).toISOString(),
+      }),
+    };
+  }
+
   let contextPacketPrompt: string | undefined;
   if (role === "worker") {
     const mapPath = requireFlag(args, "--module-test-map");
@@ -156,6 +181,7 @@ if (import.meta.main) {
         moduleTestMap,
         microSpec: lead.microSpec,
         conventions: flagValue(args, "--conventions"),
+        wholeOutcome,
       };
       let packet = buildContextPacket(input);
       const repoRoot = flagValue(args, "--repo-root");
@@ -186,6 +212,7 @@ if (import.meta.main) {
       commitTrailer: flagValue(args, "--trailer"),
       pr,
       reason: flagValue(args, "--reason"),
+      wholeOutcome: wholeOutcomeDispatch,
     }));
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));

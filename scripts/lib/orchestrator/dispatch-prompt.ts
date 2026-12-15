@@ -3,6 +3,7 @@
 // O contrato dos campos mora em skills/shared/references/issue-coordinator-dispatch.md.
 
 import { microSpecPath } from "./micro-spec.ts";
+import { type WholeOutcomeDispatch, wholeOutcomeSection } from "./whole-outcome.ts";
 
 export type DispatchRole = "worker" | "ship" | "review" | "fix";
 
@@ -45,6 +46,8 @@ export interface DispatchPromptInput {
   pr?: number;
   /** Motivo do redispatch (só fix): por que o worker anterior parou. */
   reason?: string;
+  /** Whole-outcome request (#789, worker only, exactly one issue): budget and absolute deadline. */
+  wholeOutcome?: WholeOutcomeDispatch;
 }
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -207,7 +210,20 @@ function workerPrompt(input: DispatchPromptInput): string {
       ].join("\n"),
     );
   }
-  if (product.length > 0) {
+  // With a declared budget, the whole-outcome section replaces the default iteration budget.
+  const budgeted = input.wholeOutcome?.budget !== undefined;
+  if (input.wholeOutcome) parts.push(wholeOutcomeSection(lead.number, input.wholeOutcome));
+  if (budgeted) {
+    parts.push(
+      [
+        "## Validation",
+        "",
+        "Follow TDD (a failing reproduction test before product code) and KISS/YAGNI. Validate " +
+        "with the packet's `testCommand` until the module's full suite is green, within the " +
+        "budget of the whole-outcome section above.",
+      ].join("\n"),
+    );
+  } else if (product.length > 0) {
     parts.push(
       [
         spikes.length > 0 ? `## Validação — só ${list(product)}` : "## Validação",
@@ -222,8 +238,12 @@ function workerPrompt(input: DispatchPromptInput): string {
   const failures = envFailures(input.knownEnvFailures);
   if (failures.length) parts.push(failures.join("\n"));
   parts.push(
-    "Ao concluir todas as issues, marque `Status: GREEN`. Se uma falhar, pare e marque " +
-      "`FAILED_MAX_ITERATIONS` dizendo qual issue falhou.",
+    budgeted
+      ? "When the goal is met and the suite is green, mark `Status: GREEN`. An exhausted budget " +
+        "is `BLOCKED_WAITING` with `Progress:`, `Left:` and `Missing:`, never " +
+        "`FAILED_MAX_ITERATIONS`."
+      : "Ao concluir todas as issues, marque `Status: GREEN`. Se uma falhar, pare e marque " +
+        "`FAILED_MAX_ITERATIONS` dizendo qual issue falhou.",
   );
   parts.push(prohibitions());
   return parts.join("\n\n");
@@ -332,6 +352,12 @@ function validate(input: DispatchPromptInput): void {
     throw new Error("--pr deve ser um inteiro >= 1");
   }
   const [lead] = input.issues;
+  if (input.wholeOutcome !== undefined) {
+    if (input.role !== "worker") throw new Error("--whole-outcome only applies to the worker role");
+    if (input.issues.length !== 1) {
+      throw new Error("a whole-outcome request is exactly one issue in one worker");
+    }
+  }
   if (input.role === "worker" && lead.spike && !input.branch.startsWith("docs/")) {
     throw new Error(`issue spike exige branch docs/<N>-<slug>, recebido: ${input.branch}`);
   }

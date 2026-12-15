@@ -53,3 +53,9 @@ Budget: 300 turns, 24 h
   touches, re-checks the evidence, and quotes the `Evidence:` block in the PR body. It fails closed:
   a malformed section or an issue lookup that fails or exceeds 10 s also stops it, naming the issue.
   `verify-status` only warns in those two cases.
+
+## Whole-outcome request
+
+When the user hands over one paragraph describing an outcome instead of a list of issues, read
+`references/whole-outcome.md` (RF-09 to RF-11): one worker in one worktree, a refused intake without
+a measurable goal or evidence, and the per-request `Budget:`.
