@@ -56,13 +56,16 @@ switch (command) {
       const st = await Deno.stat(`${root}/.claude/vetor/module-test-map.md`);
       moduleTestMapMtime = st.mtime?.toISOString();
     } catch { /* no map */ }
-    console.log(
-      JSON.stringify(checkSummary({ summaryText, headSha, changedPaths, moduleTestMapMtime })),
-    );
+    const verdict = checkSummary({ summaryText, headSha, changedPaths, moduleTestMapMtime });
+    console.log(JSON.stringify(verdict));
     break;
   }
   case "write": {
     const body = new TextDecoder().decode(await new Response(Deno.stdin.readable).arrayBuffer());
+    if (body.trim().length === 0) {
+      console.error("FAILED: empty summary on stdin; nothing written.");
+      Deno.exit(1);
+    }
     if (body.length > SUMMARY_MAX_CHARS) {
       console.error(
         `WARNING: summary has ${body.length} chars; the cap is ~${SUMMARY_MAX_CHARS} (~3,000 tokens). Shorten it.`,
