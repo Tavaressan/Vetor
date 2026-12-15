@@ -25,11 +25,17 @@ For a group approved for an external runtime in assisted routing:
    `bash "$SKILL_DIR/../../scripts/vetor-checks.sh" draft-inspect snapshot-root "$REPO_ROOT" > <before-file>`.
 3. **Inspect the draft** when the runtime exits, from the group's worktree:
    `bash "$SKILL_DIR/../../scripts/vetor-checks.sh" draft-inspect origin/<default> "$REPO_ROOT" <before-file>`.
-   - Exit 0: files that only reflow outside the `deno.json` formatter scope were restored to the
-     base (reported as `REFLOW removed`); `draft-scan` is clean; the root is unchanged.
+   - Exit 0: no rejection. Files whose token sequence equals the base (a pure reflow) outside the
+     `deno.json` formatter scope were backed up under `<git-dir>/vetor-draft-backup/<timestamp>/`
+     and restored to the base (printed as `REFLOW removed`). YAML, Python, shell, Makefile and
+     tab-indented files, Markdown with changed code fences or trailing double spaces, and mixed
+     files are never touched.
    - Exit 1: reject the draft (`draft-scan` findings, or files written outside the worktree, which
-     are never committed). Follow the retry rules of RF-09.
-   - Exit 2: inspection failed; never treat it as clean.
+     are never committed). The snapshot hashes the root's tracked diff and untracked files, so a
+     second edit to an already-dirty file is caught; ignored files and writes outside the
+     repository are not detected (best effort). Follow the retry rules of RF-09.
+   - Exit 2: inspection failed (unsupported or unreadable `deno.json` formatter scope, failed
+     `draft-scan`); never treat it as clean.
 4. **Host tests:** run the full suite of each touched module from the `module-test-map`; commit and
    record `Tested: <sha>` only when they pass.
 5. **Commit** with the trailer `Drafted-By: <executor>`.
