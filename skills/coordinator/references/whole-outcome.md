@@ -4,16 +4,23 @@
 > describes an outcome instead of a list of issues. Spec: `docs/specs/verifiable-done-contract.md`,
 > RF-09 to RF-11 (issue #789). `$SKILL_DIR` resolves from the `coordinator` skill directory.
 
-A whole-outcome request runs as **one issue, one worker, one worktree**. Do not split it into
-issues, waves or groups. Decompose only when the user asks for it (for example through
+A whole-outcome request runs as **one issue, one worker, one worktree, one dispatch**. Do not split
+it into issues, waves or groups. Decompose only when the user asks for it (for example through
 `/vetor:blueprint`).
+
+## Marker
+
+An issue is a whole-outcome request when its body has the line `Request type: whole-outcome`, above
+the `## Done contract` section. Every such issue is dispatched with `--whole-outcome`, never as a
+plain worker: the flag is what refuses an incomplete request and carries the budget. A worker
+dispatched without it runs under the default caps and skips the intake check.
 
 ## Intake (RF-09)
 
-1. Turn the paragraph into one issue body: the paragraph verbatim, then a `## Done contract`
-   section (`references/done-contract.md`, "Section format"). Copy into `Goal:`, `Must not change:`,
-   `Evidence:` and `Budget:` only what the paragraph says. Never invent a goal, evidence or a
-   budget.
+1. Turn the paragraph into one issue body: `Request type: whole-outcome`, the paragraph verbatim,
+   then a `## Done contract` section (`references/done-contract.md`, "Section format"). Copy into
+   `Goal:`, `Must not change:`, `Evidence:` and `Budget:` only what the paragraph says. Never invent
+   a goal, evidence or a budget.
 2. Check the request before creating anything. Write the body to a scratch file and run:
 
    ```bash
@@ -29,28 +36,31 @@ issues, waves or groups. Decompose only when the user asks for it (for example t
    (in `--headless`, create it directly), and plan it as a single group in a single wave. The
    gates (`verify-status`, `contract-gate`, judge changes) read the contract from that issue.
 
-## Dispatch (RF-10)
+## Budget (RF-10)
 
-Build the worker prompt with the real issue number and `--whole-outcome`. The packet carries the
-paragraph (`context.wholeOutcome.request`), the budget and `context.doneContract`. The prompt has a
-`## Whole-outcome request` section with the budget and the absolute deadline (dispatch time plus the
-declared hours). Record that deadline in the plan; it does not move on later dispatches.
+`Budget:` needs turns or cost, **and** a deadline (`100 turns, 24 h`, `$20, 2 d`). Without the field
+the default caps apply, exactly as for any issue. The intake refuses a turn budget above 120: a run
+is one worker dispatch, bounded by the harness turn cap (`maxTurns: 120` in
+`agents/issue-worker.md`). Longer runs are #695's job.
 
-- **Declared budget:** only this worker leaves the default caps. Every other worker in the session
-  keeps the `fix` 5-iteration budget and the `maxTurns` of `agents/issue-worker.md`.
-- **No budget:** the default caps apply, exactly as for any issue.
-- **Turn budget above the harness cap:** one dispatch still stops at `maxTurns` (120 on Claude Code).
-  When the worker returns with a non-terminal status and turns or deadline are left, continue it
-  with `--role fix` on the same worktree and `--reason "whole-outcome continuation: <turns left>
-  turns, deadline <ISO>"`. Count each dispatch as the turns the harness reports, or as the full cap
-  when it reports none. Stop continuing once the turns, the cost or the deadline are spent.
-- **Budget spent before `GREEN`:** the worker writes `BLOCKED_WAITING` with `Progress:`, `Left:` and
-  `Missing:`. Escalate it like any other `BLOCKED_WAITING`, quoting those three lines.
+- Only this worker leaves the `fix` 5-iteration budget. Every other worker in the session keeps the
+  default caps.
+- Cost is advisory unless the harness reports the cost of the run.
+- The first dispatch fixes the deadline at dispatch time plus the declared hours, and the worker
+  writes it into the status file as `Deadline: <ISO-8601 UTC>`. A re-dispatch (`--role fix`, for
+  example after a `BLOCKED_WAITING` is answered) reuses it: pass `--whole-outcome --deadline
+  <that value>`. The CLI requires `--deadline` on a re-dispatch and refuses a past or malformed one.
+- No coordinator-side turn counting and no automatic follow-up dispatch. A run that hits the
+  budget, the deadline or the turn cap reports `Progress:`, `Left:` and `Missing:` and stops in
+  `BLOCKED_WAITING`; escalate it like any other, quoting those three lines. A run cut off by the
+  harness without a terminal status is reconciled as usual (Phase 5).
 
 ## Decisions (RF-11)
 
 The worker lists reversible choices in `Decisions:` and keeps going. Irreversible choices (data or
 save formats, public interfaces, patterns other code will follow) appear as `- QUESTION: ...;
-recommendation: ...; assumed: ...` lines in the same block, and the run continues on the safest
-assumption. Quote every `QUESTION:` line in the Coordinator Report so the user decides before the
-merge. Only a question with no safe assumption arrives as `BLOCKED_WAITING`.
+recommendation: ...; assumed: ... — <reason>` lines in the same block, and the run continues on the
+safest assumption. QUESTION lines take priority, and the block stays at 5 single lines or fewer
+(`vetor-checks.sh decisions` ignores a longer block). Quote every `QUESTION:` line in the
+Coordinator Report so the user decides before the merge. Only a question with no safe assumption
+arrives as `BLOCKED_WAITING`.

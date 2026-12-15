@@ -100,9 +100,10 @@ Next: Reading issue scope
 
 **Whole-outcome request** (prompt with a `## Whole-outcome request` section and
 `context.wholeOutcome` in the ContextPacket; spec `docs/specs/verifiable-done-contract.md`, RF-09 to
-RF-11): deliver the whole outcome in this worktree without splitting it. A declared budget replaces
-the 5-iteration budget of `fix` for this worker only; when it runs out before `GREEN`, write
-`BLOCKED_WAITING` with `Progress:`, `Left:` and `Missing:`. Decide reversible choices yourself and
+RF-11): deliver the whole outcome in this worktree, in this one dispatch, without splitting it. A
+declared budget replaces the 5-iteration budget of `fix` for this worker only (the turn cap above
+still applies); when it runs out before `GREEN`, write `BLOCKED_WAITING` with `Progress:`, `Left:`
+and `Missing:`. Decide reversible choices yourself and
 list them in `Decisions:`; for irreversible ones (data or save formats, public interfaces, patterns
 other code will follow), add a `QUESTION:` line with your recommendation and continue on the safest
 assumption. The section in the prompt has the exact format.

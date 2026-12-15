@@ -38,32 +38,46 @@ const COST = /^(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usd|dollars?))$/i;
 const HOURS = /^(\d+(?:\.\d+)?)\s*(?:h|hours?)$/i;
 const DAYS = /^(\d+(?:\.\d+)?)\s*(?:d|days?)$/i;
 
-/** Parses `Budget:` items separated by `,` or `;`. Never guesses: any unknown item is an error. */
+/**
+ * Parses `Budget:` items separated by `,` or `;`: turns or cost, and a deadline. Never guesses: an
+ * unknown or repeated item is an error. Turns above the default cap are refused, since a run is one
+ * dispatch bounded by the harness cap (longer runs are #695's job).
+ */
 export function parseBudget(text: string): { budget: OutcomeBudget; error?: undefined } | {
   budget?: undefined;
   error: string;
 } {
   const budget: OutcomeBudget = {};
   for (const item of text.split(/[;,]/).map((part) => part.trim()).filter(Boolean)) {
-    let match: RegExpMatchArray | null;
+    const quoted = `"${sanitizeUntrusted(item)}"`;
+    let key: keyof OutcomeBudget;
     let value: number;
-    if ((match = item.match(TURNS))) value = budget.turns = Number(match[1]);
-    else if ((match = item.match(COST))) value = budget.costUsd = Number(match[1] ?? match[2]);
-    else if ((match = item.match(HOURS))) value = budget.deadlineHours = Number(match[1]);
-    else if ((match = item.match(DAYS))) value = budget.deadlineHours = Number(match[1]) * 24;
+    let match: RegExpMatchArray | null;
+    if ((match = item.match(TURNS))) [key, value] = ["turns", Number(match[1])];
+    else if ((match = item.match(COST))) [key, value] = ["costUsd", Number(match[1] ?? match[2])];
+    else if ((match = item.match(HOURS))) [key, value] = ["deadlineHours", Number(match[1])];
+    else if ((match = item.match(DAYS))) [key, value] = ["deadlineHours", Number(match[1]) * 24];
     else {
       return {
-        error: `Budget item not understood: "${
-          sanitizeUntrusted(item)
-        }" (use "<n> turns", "$<n>", "<n> h" or "<n> d")`,
+        error:
+          `Budget item not understood: ${quoted} (use "<n> turns", "$<n>", "<n> h" or "<n> d")`,
       };
     }
-    if (!(value > 0)) {
-      return { error: `Budget item must be greater than zero: "${sanitizeUntrusted(item)}"` };
-    }
+    if (budget[key] !== undefined) return { error: `duplicate Budget item: ${quoted}` };
+    if (!(value > 0)) return { error: `Budget item must be greater than zero: ${quoted}` };
+    budget[key] = value;
   }
   if (budget.turns === undefined && budget.costUsd === undefined) {
-    return { error: 'Budget needs turns or cost (e.g. "300 turns, 24 h")' };
+    return { error: 'Budget needs turns or cost, and a deadline (e.g. "100 turns, 24 h")' };
+  }
+  if (budget.deadlineHours === undefined) {
+    return { error: 'Budget needs a deadline (e.g. "100 turns, 24 h")' };
+  }
+  if (budget.turns !== undefined && budget.turns > DEFAULT_WORKER_CAPS.maxTurns) {
+    return {
+      error: `Budget of ${budget.turns} turns is above the ${DEFAULT_WORKER_CAPS.maxTurns}-turn ` +
+        "cap of a single worker dispatch; longer runs are tracked in #695",
+    };
   }
   return { budget };
 }
@@ -72,13 +86,15 @@ export type WholeOutcomeCheck =
   | { ok: true; request: string; contract: DoneContract; budget?: OutcomeBudget }
   | { ok: false; reasons: string[]; message: string };
 
-const SECTION_HEADING = /^##[ \t]+Done contract[ \t]*$/im;
+// Same match as parseDoneContract, which trims each line before testing the heading.
+const SECTION_HEADING = /^##[ \t]+Done contract[ \t]*$/i;
 
 /** RF-09/RF-10: decides whether a whole-outcome request can be dispatched. Deterministic. */
 export function checkWholeOutcome(body: string): WholeOutcomeCheck {
   const text = body.replace(/\r\n/g, "\n");
-  const heading = text.search(SECTION_HEADING);
-  const request = (heading === -1 ? text : text.slice(0, heading)).trim();
+  const lines = text.split("\n");
+  const heading = lines.findIndex((line) => SECTION_HEADING.test(line.trim()));
+  const request = (heading === -1 ? lines : lines.slice(0, heading)).join("\n").trim();
   const parsed = parseDoneContract(text);
   const reasons: string[] = [];
   if (request === "") reasons.push("no outcome paragraph before the Done contract section");
@@ -102,6 +118,7 @@ export function checkWholeOutcome(body: string): WholeOutcomeCheck {
   }
 
   if (reasons.length > 0 || parsed?.contract === undefined) {
+    // The `contract` test only narrows the type: every path without a contract adds a reason.
     return {
       ok: false,
       reasons,
@@ -121,25 +138,30 @@ export interface WholeOutcomeDispatch {
 /** Worker prompt section for a whole-outcome request (RF-09 to RF-11). */
 export function wholeOutcomeSection(issueNumber: number, input: WholeOutcomeDispatch): string {
   const { budget, deadline } = input;
-  const caps = `${DEFAULT_WORKER_CAPS.iterations} iterations of the \`fix\` skill, ` +
-    `${DEFAULT_WORKER_CAPS.maxTurns} turns per dispatch`;
+  const cap = `${DEFAULT_WORKER_CAPS.maxTurns} turns`;
   const budgetLines = budget === undefined
-    ? [`Budget: none declared, so the default caps apply (${caps}).`]
+    ? [
+      "Budget: none declared, so the default caps apply " +
+      `(${DEFAULT_WORKER_CAPS.iterations} iterations of the \`fix\` skill, ${cap} per dispatch).`,
+    ]
     : [
-      "Budget declared by the request. It replaces the default caps for this worker only:",
+      "Budget declared by the request. It replaces the default iteration budget for this worker " +
+      "only:",
       "",
-      ...(budget.turns !== undefined
+      `- This run is one dispatch, bounded by the harness turn cap (${cap} on Claude Code). ` +
+      "Nobody continues it after the cap: stop before it, as when the budget runs out.",
+      ...(budget.turns !== undefined ? [`- Turns: ${budget.turns} turns.`] : []),
+      ...(budget.costUsd !== undefined
         ? [
-          `- Turns: ${budget.turns} turns across every dispatch of this worker. A single dispatch ` +
-          `can still stop at the harness turn cap (${DEFAULT_WORKER_CAPS.maxTurns} on Claude ` +
-          "Code); keep the status file current so the coordinator can continue you.",
+          `- Cost: $${budget.costUsd}. This limit is advisory unless the harness reports the ` +
+          "cost of the run.",
         ]
         : []),
-      ...(budget.costUsd !== undefined
-        ? [`- Cost: $${budget.costUsd} across every dispatch.`]
-        : []),
       ...(deadline !== undefined
-        ? [`- Deadline: ${deadline}. Check \`date -u\` at the start of each iteration.`]
+        ? [
+          `- Deadline: ${deadline}. Write the line \`Deadline: ${deadline}\` into the status file ` +
+          "at your first write and keep it; check `date -u` at the start of each iteration.",
+        ]
         : []),
       `- The ${DEFAULT_WORKER_CAPS.iterations}-iteration budget of the \`fix\` skill does not ` +
       "apply: iterate until `GREEN` or until the budget runs out.",
@@ -154,8 +176,9 @@ export function wholeOutcomeSection(issueNumber: number, input: WholeOutcomeDisp
     "",
     ...budgetLines,
     "",
-    "Budget exhausted before `GREEN` (turns, cost or deadline): stop, commit what you have and " +
-    "write `Status: BLOCKED_WAITING` with `Blocked on: budget exhausted (<which>)` and three lines:",
+    "Budget exhausted before `GREEN` (turns, turn cap, cost or deadline): stop, commit what you " +
+    "have and write `Status: BLOCKED_WAITING` with `Blocked on: budget exhausted (<which>)` and " +
+    "three lines:",
     "",
     "- `Progress:` what is done and committed.",
     "- `Left:` what remains to meet the goal.",
@@ -170,6 +193,8 @@ export function wholeOutcomeSection(issueNumber: number, input: WholeOutcomeDisp
     "assumption> — <one-line reason>` to `Decisions:` and continue on the safest assumption. " +
     "Only when no safe assumption exists, write `BLOCKED_WAITING` with `Options` and " +
     "`Recommendation`.",
+    "- QUESTION lines take priority over reversible ones. The whole block stays at 5 lines or " +
+    "fewer (a longer block is ignored), and each item is a single line.",
     "",
     "The invariants stay: terminal status file, `Tested: <sha>`, the done contract `Evidence:` " +
     "block and the judge rule.",

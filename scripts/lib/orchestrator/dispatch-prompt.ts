@@ -46,7 +46,7 @@ export interface DispatchPromptInput {
   pr?: number;
   /** Motivo do redispatch (só fix): por que o worker anterior parou. */
   reason?: string;
-  /** Whole-outcome request (#789, worker only, exactly one issue): budget and absolute deadline. */
+  /** Whole-outcome request (#789; worker or fix, one issue): budget and absolute deadline. */
   wholeOutcome?: WholeOutcomeDispatch;
 }
 
@@ -299,6 +299,8 @@ function fixPrompt(input: DispatchPromptInput): string {
     ...sequential.map((issue) => issueBlock(issue, "Issue Sequencial", false)),
   ];
   if (input.reason) parts.push("", untrusted("Motivo do redispatch", input.reason));
+  // A re-dispatch keeps the budget and the deadline fixed at the first dispatch (#789).
+  if (input.wholeOutcome) parts.push("", wholeOutcomeSection(lead.number, input.wholeOutcome));
   parts.push(
     "",
     statusInstructions(input.statusFile),
@@ -353,10 +355,13 @@ function validate(input: DispatchPromptInput): void {
   }
   const [lead] = input.issues;
   if (input.wholeOutcome !== undefined) {
-    if (input.role !== "worker") throw new Error("--whole-outcome only applies to the worker role");
+    if (input.role !== "worker" && input.role !== "fix") {
+      throw new Error("--whole-outcome only applies to the worker role (or its fix re-dispatch)");
+    }
     if (input.issues.length !== 1) {
       throw new Error("a whole-outcome request is exactly one issue in one worker");
     }
+    if (lead.spike) throw new Error("a whole-outcome request cannot be a spike issue");
   }
   if (input.role === "worker" && lead.spike && !input.branch.startsWith("docs/")) {
     throw new Error(`issue spike exige branch docs/<N>-<slug>, recebido: ${input.branch}`);

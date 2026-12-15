@@ -8,11 +8,15 @@
 //     [--slug <s>] [--worktree <p>] [--repo-root <p>] [--wave <n>] [--spike <N,M>] [--pr <n>] \
 //     [--micro-spec <N>=<path>,...] [--env-failures "a|b"] [--reason <texto>] [--trailer <linha>] \
 //     [--test-commands "mod=cmd<newline>mod=cmd"] [--issue-json <path>] [--whole-outcome]
+//     [--deadline <ISO-8601 UTC>]
 // `--module-test-map` é obrigatório só no papel worker. `--issue-json` aponta para um array
 // `[{number,title,body}]` (uso offline e testes).
-// `--whole-outcome` (worker, one issue; #789): checks the request with `checkWholeOutcome` and exits 1
-// without a prompt when it has no measurable goal or no evidence. Otherwise the packet carries the
-// paragraph and budget, and the prompt carries the budget with an absolute deadline (now + hours).
+// `--whole-outcome` (worker or its fix re-dispatch, one issue; #789): checks the request with
+// `checkWholeOutcome` and exits 1 without a prompt when it has no measurable goal or no evidence.
+// Otherwise the packet carries the paragraph and budget, and the prompt carries the budget with an
+// absolute deadline (now + hours).
+// `--deadline` overrides it with the deadline fixed at the first dispatch, and is required on a
+// `fix` re-dispatch of a request whose budget has one.
 
 import {
   fail,
@@ -80,6 +84,23 @@ function parseTestCommands(raw: string | undefined): Record<string, string> {
     result[line.slice(0, i).trim()] = line.slice(i + 1).trim();
   }
   return result;
+}
+
+const UTC_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/;
+
+/** `--deadline <ISO-8601 UTC>`: must parse and be in the future; undefined when absent. */
+function deadlineFlag(args: string[]): string | undefined {
+  const raw = flagValue(args, "--deadline");
+  if (raw === undefined) return undefined;
+  const time = Date.parse(raw);
+  if (
+    !UTC_ISO.test(raw) || Number.isNaN(time) ||
+    new Date(time).toISOString().slice(0, 10) !== raw.slice(0, 10)
+  ) {
+    fail(`--deadline must be an ISO-8601 UTC time (e.g. 2026-12-16T18:00:00Z): ${raw}`);
+  }
+  if (time <= Date.now()) fail(`--deadline is in the past: ${raw}`);
+  return raw;
 }
 
 async function loadIssues(args: string[], numbers: number[]): Promise<IssueData[]> {
@@ -158,11 +179,16 @@ if (import.meta.main) {
     }
     wholeOutcome = { request: checked.request, ...(checked.budget && { budget: checked.budget }) };
     const hours = checked.budget?.deadlineHours;
+    const fixed = deadlineFlag(args);
+    // A re-dispatch must reuse the first deadline, never recompute `now + hours` (#789).
+    if (hours !== undefined && fixed === undefined && role !== "worker") {
+      fail("--deadline is required to re-dispatch a whole-outcome request with a deadline");
+    }
+    const deadline = fixed ??
+      (hours !== undefined ? new Date(Date.now() + hours * 3_600_000).toISOString() : undefined);
     wholeOutcomeDispatch = {
       ...(checked.budget && { budget: checked.budget }),
-      ...(hours !== undefined && {
-        deadline: new Date(Date.now() + hours * 3_600_000).toISOString(),
-      }),
+      ...(deadline !== undefined && { deadline }),
     };
   }
 
