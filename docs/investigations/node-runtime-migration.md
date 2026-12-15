@@ -3,7 +3,7 @@
 **Issue:** #692 — spike(runtime): evaluate migrating the Vetor runtime from Deno to Node.js
 **Date:** 2026-12-15
 **Base:** measurements ran on `master` at `3f5ec00`; the branch was later rebased onto `548ceb8`
-(docs-only changes in between, no re-measurement)
+(#776–#778 merged in between; none touches the measured hook scripts; no re-measurement)
 **Prototype:** `docs/investigations/node-runtime-migration/prototype/` (branch
 `docs/692-node-runtime-migration`). It is not wired to hooks, tasks or CI.
 **Raw results:** `docs/investigations/node-runtime-migration/results/`
