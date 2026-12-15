@@ -154,7 +154,9 @@ export function planExecution(input: PlanExecutionInput): PlanExecutionResult {
       : {}),
   });
 
-  const preference = input.preferredRuntime;
+  // In assisted mode the preference is only a tie-breaker (RF-11), so an ineligible
+  // preference neither blocks the plan nor empties the fallbacks.
+  const preference = policy.mode === "assisted" ? undefined : input.preferredRuntime;
 
   // Preferência explícita indisponível ou sem a capacidade requerida não é substituída:
   // ask se interativo, senão inline.
@@ -331,6 +333,8 @@ export function planExecution(input: PlanExecutionInput): PlanExecutionResult {
   ];
   if (preference !== undefined && preference === primary.executorId) {
     reasons.push(`preferência explícita "${preference}" atendida`);
+  } else if (input.preferredRuntime !== undefined && policy.mode === "assisted") {
+    reasons.push(`preferredRuntime "${input.preferredRuntime}" used only as a tie-breaker`);
   }
   if (fb.fallbacks.length > 0) {
     reasons.push(

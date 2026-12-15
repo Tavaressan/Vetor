@@ -35,6 +35,8 @@ Em `assisted` e `autonomous`, configure `authorizedExecutors` com IDs do Capabil
 `dataSensitivityPolicy` para cada nível. Uma capacidade declarada não concede autorização.
 `delegation.preferredRuntime`, se configurado, é respeitado quando elegível e não é substituído
 silenciosamente se estiver indisponível ou inelegível.
+In `assisted` mode the preference only breaks ties: a candidate ranked higher on evidence,
+desirable capabilities or availability wins, and an ineligible preference does not block the plan.
 
 ## `RejectedBy`
 
@@ -59,6 +61,10 @@ Este comando é uma ferramenta de observação independente: roda `planExecution
 recomendação e, somente com `--write-log`, persiste a decisão. Ele não chama seletores de runtime,
 não envia prompts e não despacha tarefas. O dry-run não é integrado ao coordinator e **não muda o
 comportamento atual da delegação**, independentemente do modo configurado.
+
+For the coordinator, `scripts/execution-group-plan.ts` recommends an executor per dispatch group
+in `assisted` mode, for approval in the setup interview
+(`skills/coordinator/references/assisted-routing.md`). It also never dispatches.
 
 ---
 
