@@ -1,0 +1,166 @@
+diff -ru a/scripts/lib/project.ts b/scripts/lib/project.ts
+--- a/scripts/lib/project.ts	2026-12-15 10:48:16.941667990 -0300
++++ b/scripts/lib/project.ts	2026-12-15 10:48:16.942571157 -0300
+@@ -1,6 +1,7 @@
+ // Detecção de runtime, gerenciador de pacotes e comando de teste de um projeto.
+ // Compartilhado por detect-project.ts e prepare-worktree.ts.
+
++import * as rt from "../../runtime/runtime.ts";
+ export type Runtime =
+   | "deno"
+   | "node"
+@@ -22,7 +23,7 @@
+
+ export function exists(path: string): boolean {
+   try {
+-    Deno.statSync(path);
++    rt.statSync(path);
+     return true;
+   } catch {
+     return false;
+@@ -31,7 +32,7 @@
+
+ /** JSON.parse rejeita BOM, comum em arquivos gerados no Windows. */
+ export function readJson(path: string): unknown {
+-  return JSON.parse(Deno.readTextFileSync(path).replace(/^﻿/, ""));
++  return JSON.parse(rt.readTextFileSync(path).replace(/^﻿/, ""));
+ }
+
+ /** Lê o campo `tasks` de um deno.json para escolher entre `deno task test` e `deno test -A`. */
+@@ -261,7 +262,7 @@
+   cwd: string,
+ ): Promise<{ code: number; stdout: string; stderr: string }> {
+   try {
+-    const out = await new Deno.Command(cmd, { args, cwd, stdout: "piped", stderr: "piped" })
++    const out = await new rt.Command(cmd, { args, cwd, stdout: "piped", stderr: "piped" })
+       .output();
+     return {
+       code: out.code,
+diff -ru a/scripts/lib/status.ts b/scripts/lib/status.ts
+--- a/scripts/lib/status.ts	2026-12-15 10:48:16.937216908 -0300
++++ b/scripts/lib/status.ts	2026-12-15 10:48:16.938060404 -0300
+@@ -4,6 +4,7 @@
+ // agregar o andamento de todos os workers. Compartilhado por safety-check.ts (que barra
+ // push de worker não-GREEN) e check-status.ts (que barra worker terminando sem status).
+
++import * as rt from "../../runtime/runtime.ts";
+ import { run } from "./project.ts";
+
+ /**
+@@ -72,7 +73,7 @@
+ export function readStatus(path: string): string | null {
+   let content: string;
+   try {
+-    content = Deno.readTextFileSync(path);
++    content = rt.readTextFileSync(path);
+   } catch {
+     return null;
+   }
+@@ -90,7 +91,7 @@
+
+ function mtimeOf(path: string): number | null {
+   try {
+-    return Deno.statSync(path).mtime?.getTime() ?? 0;
++    return rt.statSync(path).mtime?.getTime() ?? 0;
+   } catch {
+     return null;
+   }
+diff -ru a/scripts/safety-check.ts b/scripts/safety-check.ts
+--- a/scripts/safety-check.ts	2026-12-15 10:48:16.932851914 -0300
++++ b/scripts/safety-check.ts	2026-12-15 10:48:16.933741791 -0300
+@@ -34,6 +34,7 @@
+ //                 garantia de unicidade por worktree e a correlação gera falso positivo no
+ //                 redispatch via `cd` explícito (ver issue #151).
+
++import * as rt from "../runtime/runtime.ts";
+ import { isWriteAllowed } from "./lib/guard.ts";
+ import { run } from "./lib/project.ts";
+ import { evaluateShellCommandSafe } from "./lib/safety-policy.ts";
+@@ -83,7 +84,7 @@
+
+ function blocked(message: string): never {
+   console.error(message);
+-  Deno.exit(2);
++  rt.exit(2);
+ }
+
+ /**
+@@ -115,7 +116,7 @@
+   const path = agentBindingPath(root, agentId);
+   let bound: string | null = null;
+   try {
+-    bound = Deno.readTextFileSync(path).trim();
++    bound = rt.readTextFileSync(path).trim();
+   } catch {
+     // Primeira chamada deste agent_id: nada gravado ainda.
+   }
+@@ -131,8 +132,8 @@
+
+   if (!bound) {
+     try {
+-      Deno.mkdirSync(`${root}/.claude/vetor/status/.agent-cwd`, { recursive: true });
+-      Deno.writeTextFileSync(path, `${toplevel}\n`);
++      rt.mkdirSync(`${root}/.claude/vetor/status/.agent-cwd`, { recursive: true });
++      rt.writeTextFileSync(path, `${toplevel}\n`);
+     } catch {
+       // Sem conseguir gravar o vínculo, a checagem principal (isWriteAllowed) já cobre
+       // a política de escrita — a ausência do vínculo só reduz a segunda camada.
+@@ -154,7 +155,7 @@
+   if (agentId && wt?.root && filePath.startsWith("/")) {
+     const path = agentBindingPath(wt.root, agentId);
+     try {
+-      const bound = Deno.readTextFileSync(path).trim();
++      const bound = rt.readTextFileSync(path).trim();
+       if (bound && bound !== wt.toplevel && filePath.startsWith(bound)) {
+         const boundWt = await resolveWorktree(bound);
+         if (boundWt) wt = boundWt;
+@@ -201,18 +202,18 @@
+ }
+
+ async function main() {
+-  const strictWorktreeWrites = Deno.args.includes("--strict-worktree-writes");
+-  const raw = new TextDecoder().decode(await new Response(Deno.stdin.readable).arrayBuffer());
++  const strictWorktreeWrites = rt.args.includes("--strict-worktree-writes");
++  const raw = new TextDecoder().decode(await rt.readStdin());
+
+   let input: HookInput;
+   try {
+     input = JSON.parse(raw);
+   } catch {
+     // Entrada ilegível não deve travar a sessão do usuário.
+-    Deno.exit(0);
++    rt.exit(0);
+   }
+
+-  const cwd = input.cwd ?? Deno.cwd();
++  const cwd = input.cwd ?? rt.cwd();
+   const wt = await resolveWorktree(cwd);
+
+   // A checagem de frescor só faz sentido dentro de um worktree linkado E chamada por um
+@@ -228,7 +229,7 @@
+     if (filePath) {
+       await checkWrite(filePath, cwd, input.agent_type, input.agent_id, strictWorktreeWrites);
+     }
+-    Deno.exit(0);
++    rt.exit(0);
+   }
+
+   if (input.tool_name === "apply_patch") {
+@@ -241,7 +242,7 @@
+         strictWorktreeWrites,
+       );
+     }
+-    Deno.exit(0);
++    rt.exit(0);
+   }
+
+   // Issue #284: o hook `beforeShellExecution` do Cursor (destino da tradução de PreToolUse
+@@ -254,7 +255,7 @@
+     const verdict = await evaluateShellCommandSafe(command, () => Promise.resolve(wt));
+     if (verdict.decision === "deny") blocked(verdict.reason);
+   }
+-  Deno.exit(0);
++  rt.exit(0);
+ }
+
+ await main();

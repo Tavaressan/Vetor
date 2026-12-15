@@ -1,0 +1,15 @@
+# Run A: test codemod only; production code served by deno-global.ts (global Deno shim)
+# tests 1434
+# suites 0
+# pass 1421
+# fail 4
+# cancelled 0
+# skipped 9
+# todo 0
+# duration_ms 18920.235246
+
+failures:
+ai-memory-check valida initialize, tools/list e memory_status via SSE | 'Deno.serve is not a function'
+hiddenTestRisks: finds relative imports and message-wording assertions | Expected values to be strictly deep-equal:
+execution/ só importa de capabilities/ e da biblioteca padrão | 'fallback_test.ts importa fora do permitido: ../../../proto/runtime/testing.ts'
+OpenCode instalado: os scripts e o plugin passam no deno check no layout instala | <node> check <tmp> <tmp>

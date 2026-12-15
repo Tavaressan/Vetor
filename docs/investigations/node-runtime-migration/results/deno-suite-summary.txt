@@ -1,0 +1,2 @@
+ok | 1422 passed (3 steps) | 0 failed | 9 ignored (35s)
+--parallel: ok | 1422 passed (3 steps) | 0 failed | 9 ignored (8s)
