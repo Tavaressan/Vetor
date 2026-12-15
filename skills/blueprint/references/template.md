@@ -38,12 +38,15 @@ The thinnest end-to-end slice that proves the parts connect. It is built first.
 
 ## Milestones
 
-Ordered, each with the part(s) it delivers.
+| Milestone | Parts changed |
+| --------- | ------------- |
+
+Each milestone names at least one part from the Parts table.
 
 ## Decisions and discarded alternatives
 
-The chosen architecture, why, and what would make it the wrong choice. The alternatives not chosen,
-with the reason.
+Number decisions D1..Dn in order, with no gaps. The chosen architecture, why, and what would make it
+the wrong choice. The alternatives not chosen, with the reason.
 
 ## Risks
 

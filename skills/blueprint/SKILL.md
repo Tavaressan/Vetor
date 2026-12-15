@@ -92,9 +92,21 @@ trade-offs, and what would make it the wrong choice. Recommend one and ask for a
 The conversation ends when the frontier is empty or the user asks to consolidate. If the user stops
 midway, offer to save a draft with `status: draft` and the open questions marked, or to discard.
 
-1. Read `references/template.md` and write the document once, in one pass, at about 1,500 words at
+1. Resolve open items first. Each remaining `⚠️ ABERTO` item becomes one question per item, asked
+   with the harness question tool (fallback: `../shared/references/harness-capabilities.md` §2.4),
+   with 2 or 3 options and the recommended one first. Anchor each option on facts you measured or
+   read, and never invent numbers. An item may instead be explicitly deferred with the place where
+   it gets settled ("Deferred to milestone N: ...", "Deferred to implementation: ..."). If the
+   answer goes against the recommended option, record the trade-off and a mitigation in the
+   decision.
+2. Read `references/template.md` and write the document once, in one pass, at about 1,500 words at
    most. Above that, warn that the detail belongs to a Spec and suggest moving the excess to Specs.
-2. Persist with the Knowledge Provider and never overwrite silently:
+   Number decisions D1..Dn with no gaps: renumber when one is merged or dropped, or keep it as "Dx —
+   withdrawn: <reason>". Every milestone names the part(s) of the Parts table it changes; if it
+   belongs to none, add that asset or tooling as a part, or say so explicitly.
+3. Status: `status: approved` is allowed only when no `⚠️ ABERTO` item remains outside a "Deferred"
+   entry; otherwise write `status: draft` and say why.
+4. Persist with the Knowledge Provider and never overwrite silently:
    - `deno run -A "$SKILL_DIR/../../scripts/knowledge-doc.ts" status`: if disabled, present the
      blueprint in the conversation and do not write it.
    - `... knowledge-doc.ts find blueprint:<slug>`: `null` means no collision, so run
@@ -103,9 +115,9 @@ midway, offer to save a draft with `status: draft` and the open questions marked
    - A result means the identity exists. Ask the user to choose `update`
      (`update-doc --type blueprint --slug <slug>`), `create-new` (propose a new slug) or `cancel`
      (write nothing). No answer is `cancel`.
-3. The document lands in `docs/blueprints/<slug>.md`. Later adjustments are targeted edits, never a
-   full rewrite. When the user approves, run `update-doc ... --status approved` and delete the state
-   file.
+5. The document lands in `docs/blueprints/<slug>.md`. Later adjustments are targeted edits, never a
+   full rewrite. When the user approves and rule 3 allows it, run `update-doc ... --status approved`
+   and delete the state file.
 
 ### 5 — Record the session cost
 
@@ -113,8 +125,12 @@ At the end, record the session in the `worker-metrics.ts` format (best effort, n
 
 ```bash
 deno run -A "$SKILL_DIR/../../scripts/worker-metrics.ts" record --branch blueprint/<slug> \
-  --agent-type blueprint --harness <harness> [--transcript <session.jsonl>]
+  --agent-type blueprint --harness <harness> --outcome BLUEPRINT_WRITTEN [--transcript <session.jsonl>]
 ```
+
+Use `--outcome BLUEPRINT_WRITTEN` when the document was written and `--outcome BLUEPRINT_DRAFT` when
+it was saved as a draft or discarded. Without it the record has an empty status and does not group
+in reports.
 
 ---
 
