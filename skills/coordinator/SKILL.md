@@ -173,8 +173,8 @@ Coordinator Report:
   conteúdo humano indisponível nesta sessão.
 - `SKIPPED (fora deste repositório)`: escopo de outro repositório.
 - `SKIPPED (épico/acompanhamento)`: issue agregadora, marco ou épico.
-- `SKIPPED (needs a blueprint)`: label `needs-blueprint` na issue; leia
-  `references/blueprint-routing.md`. Sem a label no repositório, nada muda.
+- `SKIPPED (needs a blueprint)`: the issue has the `needs-blueprint` label; read
+  `references/blueprint-routing.md`. If the repository has no such label, nothing changes.
 
 Lead pulada tira o grupo inteiro; Sequential pulada sai sozinha. Grupos `SKIPPED` nunca bloqueiam a
 transição de ondas da Fase 4.
@@ -261,8 +261,9 @@ Antes de montar o plano, classifique cada candidata (`gh issue view <N> --json b
 4. **Gate**: sinalize apenas issues `não-trivial` **sem** Spec associada — nunca issues `trivial`
    (um bugfix que já chega com escopo claro não é bloqueado cegamente) nem issues `não-trivial` que já
    têm Spec, e nunca issues `spike` (dispensam Spec, `references/spike.md`).
-5. **Sugestão de blueprint:** não-trivial com 3 ou mais módulos e sem Spec nem blueprint: acrescente
-   `consider /vetor:blueprint #<N>` à Ação; a issue continua na leva (`references/blueprint-routing.md`).
+5. **Blueprint suggestion:** non-trivial, touches 3 or more modules, and has no Spec or blueprint:
+   add `consider /vetor:blueprint #<N>` to the Action; the issue stays in the batch
+   (`references/blueprint-routing.md`).
 
 **Issues sinalizadas** (não-triviais sem Spec): leia `references/spec-gate.md`, com o texto da
 pergunta do item 2 da entrevista consolidada, as três opções (micro-spec JIT como padrão) e o que
