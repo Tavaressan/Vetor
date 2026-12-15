@@ -26,6 +26,7 @@ import {
   loadIssue,
   requireFlag,
   setFailPrefix,
+  verifyRecipeFromArgs,
 } from "./context-packet.ts";
 import {
   buildContextPacket,
@@ -208,6 +209,7 @@ if (import.meta.main) {
         microSpec: lead.microSpec,
         conventions: flagValue(args, "--conventions"),
         wholeOutcome,
+        verifyRecipe: verifyRecipeFromArgs(args),
       };
       let packet = buildContextPacket(input);
       const repoRoot = flagValue(args, "--repo-root");
