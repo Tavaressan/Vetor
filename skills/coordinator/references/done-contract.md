@@ -53,3 +53,8 @@ Budget: 300 turns, 24 h
   touches, re-checks the evidence, and quotes the `Evidence:` block in the PR body. It fails closed:
   a malformed section or an issue lookup that fails or exceeds 10 s also stops it, naming the issue.
   `verify-status` only warns in those two cases.
+
+## Goal judge (RF-08)
+
+Before delivery, a reviewer on another runtime judges the goal from the contract and the `Evidence:`
+block only: see `references/goal-judge.md`.
