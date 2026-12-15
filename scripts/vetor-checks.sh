@@ -639,8 +639,8 @@ case "$cmd" in
     approved_csv="${4:-}"
     # Diff from the merge-base: tests added to the base after the branch point are not deletions.
     if ! fork_point=$(git merge-base "$base" HEAD 2>/dev/null) ||
-      ! diff_out=$(git diff --no-color -M --src-prefix=a/ --dst-prefix=b/ "$fork_point" 2>/dev/null) ||
-      ! name_status=$(git diff --no-color -M --name-status "$fork_point" 2>/dev/null); then
+      ! diff_out=$(git -c core.quotePath=false diff --no-color -M --src-prefix=a/ --dst-prefix=b/ "$fork_point" 2>/dev/null) ||
+      ! name_status=$(git -c core.quotePath=false diff --no-color -M --name-status "$fork_point" 2>/dev/null); then
       echo "FAILED: git diff against base '$base' failed; cannot scan for judge changes (check that the ref exists)" >&2
       exit 1
     fi
