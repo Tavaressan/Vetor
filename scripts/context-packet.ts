@@ -35,6 +35,7 @@ import {
   parseModuleTestMap,
   renderContextPacketPrompt,
   resolveModule,
+  VERIFY_RECIPE_PATH,
 } from "./lib/orchestrator/context-packet.ts";
 
 export { extractAcceptanceCriteria, extractTargetFiles, parseModuleTestMap, resolveModule };
@@ -128,6 +129,30 @@ export async function loadContract(args: string[], issueNumber: number) {
   return contractForIssue(parseContractEntries(markdown), issueNumber);
 }
 
+// #788 (RF-07): the packet names the verify recipe only when the file exists in the repository.
+export function verifyRecipeIfPresent(repoRoot: string | undefined): string | undefined {
+  if (repoRoot === undefined) return undefined;
+  try {
+    return Deno.statSync(`${repoRoot}/${VERIFY_RECIPE_PATH}`).isFile
+      ? VERIFY_RECIPE_PATH
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Root from `--repo-root`, else from `--module-test-map` (`<root>/.claude/vetor/module-test-map.md`),
+// so the base dispatch command needs no extra flag.
+export function verifyRecipeFromArgs(args: string[]): string | undefined {
+  const explicit = flagValue(args, "--repo-root");
+  if (explicit !== undefined) return verifyRecipeIfPresent(explicit);
+  const mapPath = flagValue(args, "--module-test-map");
+  if (mapPath === undefined) return undefined;
+  return verifyRecipeIfPresent(
+    mapPath.replace(/\/?\.claude\/vetor\/module-test-map\.md$/, "") || "/",
+  );
+}
+
 // O mapa é um complemento: qualquer falha vira aviso em stderr e o pacote segue sem `repoMap`.
 export async function generateRepoMap(
   root: string,
@@ -188,6 +213,7 @@ if (import.meta.main) {
       microSpec: await loadMicroSpec(args),
       conventions: flagValue(args, "--conventions"),
       contract: await loadContract(args, issue.number),
+      verifyRecipe: verifyRecipeFromArgs(args),
       targetFiles: flagValue(args, "--target-files")?.split(",").map((file) => file.trim())
         .filter(Boolean),
     };

@@ -54,6 +54,14 @@ Budget: 300 turns, 24 h
   a malformed section or an issue lookup that fails or exceeds 10 s also stops it, naming the issue.
   `verify-status` only warns in those two cases.
 
+## Verify recipe (RF-07, issue #788)
+
+When `.claude/vetor/verify-recipe.md` exists in the repository, the ContextPacket carries
+`context.verifyRecipe` with its path and the prompt adds a note. For an issue that changes
+user-visible behavior (the `design` skill's visual or frontend criterion), the worker runs the app
+through the recipe before `GREEN` and writes at least one `Evidence:` line with what it observed. A
+recipe that fails to start the app is recorded as `- <item>: missing (<reason>)`, never skipped.
+
 ## Goal judge (RF-08)
 
 Before delivery, a reviewer on another runtime judges the goal from the contract and the `Evidence:`
