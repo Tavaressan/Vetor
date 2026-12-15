@@ -106,7 +106,10 @@ raiz do repositório ou lockfiles (`*.lock`, `package-lock.json`, `deno.lock`). 
 caminhos (ex.: `SKILL.md`, agentes) e configs que executam comandos (hooks, workflows de CI) não
 entram na exceção.
 
-1. **Code review.** Pule só se o PR já tem um comentário `## Code Review (Vetor)` com uma linha
+1. **Code review.** Antes, rode `deno run -A "$SKILL_DIR/../../scripts/review-policy.ts" check`
+   (opcionalmente com `--modules N`, `--visual`, `--escalated` quando conhecidos). Com `"review": false`
+   (modo `risk` sem sinal de risco, ou `off`), pule o review e registre o motivo (`reasons`) no sumário.
+   Pule também só se o PR já tem um comentário `## Code Review (Vetor)` com uma linha
    `Reviewed: <sha>` igual ao HEAD atual (o coordinator revisou o diff local antes do push). Caso contrário, despache o agent `code-review` com o número do PR, a branch e a base. Com
    subagentes, em background:
    ```javascript

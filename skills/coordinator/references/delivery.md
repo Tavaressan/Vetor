@@ -10,8 +10,20 @@ workers nem o CI de nenhum:
 
 1. Para cada grupo, obtenha o path real do worktree (`git worktree list`, correlacionando pela
    branch da Fase 3). O `/vetor:ship` aborta se o `cwd` não for um worktree.
-1.b. **Revisão local antes do push.** Antes do `prepare` (que faz o push), despache o
-   `vetor:code-review` em **modo local** para cada grupo, todos na mesma mensagem e em background:
+1.b. **Revisão local antes do push.** Primeiro dose o review: por grupo, obtenha `changedLines` e `files`
+   (`git -C <worktree> diff --numstat origin/$DEFAULT_BRANCH...HEAD`) e rode
+   `deno run -A "$SKILL_DIR/../../scripts/review-policy.ts" plan '{"groups":[{"id","modules","visual","escalated","changedLines","files"}]}'`
+   (`modules`/`visual` vêm da Spec e `escalated` do redespacho em modelo maior). O plano segue
+   `review.mode` do `config.json` (padrão `risk`):
+   - `risk`: só os grupos em `reviews` são revisados; os de `skipped` (sem sinal de risco) vão direto ao
+     `prepare`, e o `ship` aplica a mesma regra ao PR (`ship` §2, passo 1). Registre no relatório o motivo de cada pulo.
+   - `batch`: um único `code-review` para os grupos `GREEN` **neste momento**, com a lista
+     `<worktree> <branch>` de cada um no prompt; o agente devolve uma seção por branch, cada uma com seu
+     `Reviewed: <sha>`. Nunca espere outros grupos: quem ficar `GREEN` depois entra no próximo lote
+     (passe ao `plan` só os grupos verdes ainda sem review do HEAD atual).
+   - `always`: um por grupo (comportamento anterior). `off`: nenhum.
+
+   Despache então o `vetor:code-review` em **modo local** para cada entrada de `reviews`, todos na mesma mensagem e em background:
    `Agent({ subagent_type: "vetor:code-review", model: "sonnet", prompt: "Modo local: worktree <path-do-worktree>, branch <branch>, base $DEFAULT_BRANCH. Sem PR aberto; devolva os achados ao coordinator." })`.
    **Ordem por grupo:** um grupo só vai ao `prepare` depois que a revisão do **HEAD atual** do worktree
    voltou limpa (sem `blocker` nem `warning` de confiança `alta`) ou estourou o limite de rodadas.

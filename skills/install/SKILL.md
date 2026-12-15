@@ -191,9 +191,8 @@ acrescenta com anuência e sem alterar nada do que existe, e recomenda `/auto-mo
 
 ### 2.e — Offer the `needs-blueprint` label (optional)
 
-`/vetor:now` and the coordinator route abstract issues through the `needs-blueprint` label, which
-does not exist until someone creates it. Only `/vetor:install` offers to create it; the coordinator
-never creates labels.
+`/vetor:now` and the coordinator route abstract issues through the `needs-blueprint` label. Only
+this step creates it; the coordinator never creates labels.
 
 1. Without `gh`, without a GitHub remote, or if `gh label list` fails, record "not applicable" and
    move on.
@@ -204,21 +203,24 @@ never creates labels.
    `gh label create needs-blueprint --description "Abstract issue: needs a blueprint before dispatch"`
    and record "created". If the command fails, report the error and record "declined".
 
-There is no `/vetor:uninstall` skill; removing the plugin leaves this label in place, since the
-repository (not the plugin) owns it.
+Removing the plugin leaves the label in place: the repository owns it.
 
 ### 2.f — Offer the verify recipe (optional)
 
-Workers on user-visible issues run the app through `.claude/vetor/verify-recipe.md` before `GREEN`
-(plain text and commands; RF-06 of the done-contract spec).
+Workers on user-visible issues run the app through `.claude/vetor/verify-recipe.md` before `GREEN`.
 
 1. If the file exists, change nothing: "already existed".
 2. With no runnable app (no start command in `package.json`, `Makefile`, `deno.json` or similar),
    nothing is created: "not applicable (no runnable app)".
 3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip", nothing is created: "declined".
 4. On "create", write `.claude/vetor/verify-recipe.md` with the headings Boot, Determinism (seed,
-   clock), Reach a state, Stop, filled from what you detected, `TODO` where unknown: "created". Ask the user to commit it: worktrees hold only tracked files. A non-interactive run
-   treats the answer as "declined".
+   clock), Reach a state, Stop, filled from what you detected, `TODO` where unknown: "created".
+   Ask the user to commit it: worktrees hold only tracked files. A non-interactive run treats the
+   answer as "declined".
+
+### 2.g — Offer delegation to another harness (optional)
+
+Follow `references/delegation.md`.
 
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
@@ -241,6 +243,7 @@ Arquivos configurados:
 - [<x ou ->] .ai-memory.toml — escopo do ai-memory <criado | já existia | recusado>
 - [<x ou ->] Label `needs-blueprint` <created | already existed | declined | not applicable>
 - [<x ou ->] Verify recipe `.claude/vetor/verify-recipe.md` <created | already existed | declined | not applicable (no runnable app)>
+- [<x ou ->] Delegation <saved: runtime | already set | declined | none detected | headless>
 - [<x ou ->] Permissões para fluxos autônomos <acrescentadas em settings.json | acrescentadas em settings.local.json | já configuradas | recusado | não se aplica>
 
 Próximos passos recomendados:
