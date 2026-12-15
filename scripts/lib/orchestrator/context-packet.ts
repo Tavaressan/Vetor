@@ -10,6 +10,7 @@
 import type { ContextPacketContract } from "./interface-contract.ts";
 import { microSpecPath } from "./micro-spec.ts";
 import { type DoneContract, parseDoneContract } from "../done-contract.ts";
+import type { WholeOutcome } from "./whole-outcome.ts";
 
 export type { ContextPacketContract, DoneContract };
 
@@ -63,6 +64,8 @@ export interface ContextPacketContext {
    * body's `## Done contract` section. Absent when the issue has none or it is malformed.
    */
   doneContract?: DoneContract;
+  /** Whole-outcome request (#789, RF-09/RF-10): the user's paragraph and the declared budget. */
+  wholeOutcome?: WholeOutcome;
 }
 
 export interface ContextPacketMicroSpec {
@@ -100,6 +103,8 @@ export interface BuildContextPacketInput {
   repoMap?: string;
   /** Contract entries for this issue (`contractForIssue`); written to `context.contract`. */
   contract?: ContextPacketContract;
+  /** Whole-outcome request already checked by `checkWholeOutcome`; written to `context.wholeOutcome`. */
+  wholeOutcome?: WholeOutcome;
   /** Set to `VERIFY_RECIPE_PATH` when the recipe file exists; written to `context.verifyRecipe`. */
   verifyRecipe?: string;
 }
@@ -240,6 +245,7 @@ export function buildContextPacket(input: BuildContextPacketInput): ContextPacke
       ...(input.contract !== undefined && { contract: input.contract }),
       ...(input.verifyRecipe !== undefined && { verifyRecipe: input.verifyRecipe }),
       ...(doneContract !== undefined && { doneContract }),
+      ...(input.wholeOutcome !== undefined && { wholeOutcome: input.wholeOutcome }),
     },
   };
 }
