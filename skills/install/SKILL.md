@@ -189,6 +189,24 @@ do install" de `../shared/references/autonomous-permissions.md`: ela checa as re
 acrescenta com anuência e sem alterar nada do que existe, e recomenda `/auto-mode-setup` e
 `/fewer-permission-prompts` sem dispará-los.
 
+### 2.e — Offer the `needs-blueprint` label (optional)
+
+`/vetor:now` and the coordinator route abstract issues through the `needs-blueprint` label, which
+does not exist until someone creates it. Only `/vetor:install` offers to create it; the coordinator
+never creates labels.
+
+1. Without `gh`, without a GitHub remote, or if `gh label list` fails, record "not applicable" and
+   move on.
+2. If `gh label list --search needs-blueprint --json name` already shows it, change nothing and
+   record "already existed".
+3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip" record "declined".
+4. On "create", run
+   `gh label create needs-blueprint --description "Abstract issue: needs a blueprint before dispatch"`
+   and record "created". If the command fails, report the error and record "declined".
+
+There is no `/vetor:uninstall` skill; removing the plugin leaves this label in place, since the
+repository (not the plugin) owns it.
+
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
 Após a criação/validação dos arquivos, exiba uma mensagem informativa clara e amigável para o desenvolvedor:
@@ -208,6 +226,7 @@ Arquivos configurados:
 - [<x ou ->] CLAUDE.md — bloco de capacidades <inserido | atualizado | ignorado (importa @AGENTS.md) | não encontrado (arquivo ausente)>
 - [<x ou ->] AGENTS.md — bloco de capacidades <inserido | atualizado | não encontrado (arquivo ausente)>
 - [<x ou ->] .ai-memory.toml — escopo do ai-memory <criado | já existia | recusado>
+- [<x ou ->] Label `needs-blueprint` <created | already existed | declined | not applicable>
 - [<x ou ->] Permissões para fluxos autônomos <acrescentadas em settings.json | acrescentadas em settings.local.json | já configuradas | recusado | não se aplica>
 
 Próximos passos recomendados:
@@ -234,5 +253,6 @@ também o resultado do passo 2.b: se o bloco de capacidades foi inserido, atuali
 - Nunca execute ações destrutivas em arquivos de configuração existentes sem a flag `--force`
 - Nunca altere códigos de negócio ou arquivos fora de `.claude/vetor/` e `.claude/rules/vetor/` — as
   únicas exceções são o bloco de capacidades em `CLAUDE.md`/`AGENTS.md` (passo 2.b) e o
-  `.ai-memory.toml` (passo 2.c), criado só com anuência do usuário e nunca sobrescrito
+  `.ai-memory.toml` (passo 2.c), criado só com anuência do usuário e nunca sobrescrito, e a label
+  `needs-blueprint` (passo 2.e), criada só com anuência e nunca recriada se já existir
 - Nunca escreva em `.claude/rules/` fora do subdiretório `vetor/` — esse espaço é do usuário
