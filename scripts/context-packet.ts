@@ -141,6 +141,18 @@ export function verifyRecipeIfPresent(repoRoot: string | undefined): string | un
   }
 }
 
+// Root from `--repo-root`, else from `--module-test-map` (`<root>/.claude/vetor/module-test-map.md`),
+// so the base dispatch command needs no extra flag.
+export function verifyRecipeFromArgs(args: string[]): string | undefined {
+  const explicit = flagValue(args, "--repo-root");
+  if (explicit !== undefined) return verifyRecipeIfPresent(explicit);
+  const mapPath = flagValue(args, "--module-test-map");
+  if (mapPath === undefined) return undefined;
+  return verifyRecipeIfPresent(
+    mapPath.replace(/\/?\.claude\/vetor\/module-test-map\.md$/, "") || "/",
+  );
+}
+
 // O mapa é um complemento: qualquer falha vira aviso em stderr e o pacote segue sem `repoMap`.
 export async function generateRepoMap(
   root: string,
@@ -201,7 +213,7 @@ if (import.meta.main) {
       microSpec: await loadMicroSpec(args),
       conventions: flagValue(args, "--conventions"),
       contract: await loadContract(args, issue.number),
-      verifyRecipe: verifyRecipeIfPresent(flagValue(args, "--repo-root")),
+      verifyRecipe: verifyRecipeFromArgs(args),
       targetFiles: flagValue(args, "--target-files")?.split(",").map((file) => file.trim())
         .filter(Boolean),
     };

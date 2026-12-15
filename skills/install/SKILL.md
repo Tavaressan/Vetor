@@ -210,14 +210,15 @@ repository (not the plugin) owns it.
 ### 2.f — Offer the verify recipe (optional)
 
 Workers on user-visible issues run the app through `.claude/vetor/verify-recipe.md` before `GREEN`
-(plain text and commands, RF-06 of `docs/specs/verifiable-done-contract.md`).
+(plain text and commands; RF-06 of the done-contract spec).
 
 1. If the file exists, change nothing: "already existed".
 2. With no runnable app (no start command in `package.json`, `Makefile`, `deno.json` or similar),
    nothing is created: "not applicable (no runnable app)".
 3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip", nothing is created: "declined".
 4. On "create", write `.claude/vetor/verify-recipe.md` with the headings Boot, Determinism (seed,
-   clock), Reach a state, Stop, filled from what you detected and `TODO` where unknown: "created".
+   clock), Reach a state, Stop, filled from what you detected, `TODO` where unknown: "created". Ask the user to commit it: worktrees hold only tracked files. A non-interactive run
+   treats the answer as "declined".
 
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
@@ -244,7 +245,7 @@ Arquivos configurados:
 
 Próximos passos recomendados:
 1. Abra e revise o arquivo `.claude/vetor/module-test-map.md` para garantir que os comandos de teste headless e os mapeamentos de pasta de seu projeto estejam 100% corretos.
-2. Revise e **commite** os arquivos de configuração e regras (`.claude/vetor/config.json`, `.claude/vetor/module-test-map.md`, `.claude/rules/vetor/` e, se criado no passo 2.c, `.ai-memory.toml`). Os issue-workers rodam em worktrees, que só contêm arquivos rastreados pelo git — arquivos untracked não chegam até eles e deixam os workers sem mapa de testes nem regras.
+2. Revise e **commite** os arquivos de configuração e regras (`.claude/vetor/config.json`, `.claude/vetor/module-test-map.md`, `.claude/rules/vetor/` e, se criados, `.ai-memory.toml` (passo 2.c) e `.claude/vetor/verify-recipe.md` (passo 2.f)). Os issue-workers rodam em worktrees, que só contêm arquivos rastreados pelo git — arquivos untracked não chegam até eles e deixam os workers sem mapa de testes nem regras.
    **Importante (evitar divergência no squash do ship):** se os arquivos forem commitados na branch default local sem push, os worktrees do coordinator nascerão desse commit local. Quando o `ship` realizar squash merge no GitHub, a default remota avançará com um hash diferente e a default local deixará de ser ancestral de `origin/<default>`, falhando no `sync-root` (passo 11 do ship). Use uma das duas opções suportadas:
    - **(a) Commit + push direto na branch default:** comite os arquivos de config na default local e faça `git push origin <default>` antes de despachar o coordinator; ou
    - **(b) PR dedicada para a configuração:** crie uma branch/PR com a configuração do Vetor e faça merge na branch default antes do primeiro dispatch do coordinator.

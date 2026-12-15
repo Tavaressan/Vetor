@@ -7,7 +7,7 @@ import {
   renderContextPacketPrompt,
   VERIFY_RECIPE_PATH,
 } from "../lib/orchestrator/context-packet.ts";
-import { verifyRecipeIfPresent } from "../context-packet.ts";
+import { verifyRecipeFromArgs, verifyRecipeIfPresent } from "../context-packet.ts";
 
 const MODULE_TEST_MAP = `## Comandos por módulo
 
@@ -60,6 +60,44 @@ Deno.test("verifyRecipeIfPresent reports the path only when the file exists", ()
   }
 });
 
+Deno.test("verifyRecipeIfPresent ignores a directory at the recipe path", () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    Deno.mkdirSync(`${root}/${VERIFY_RECIPE_PATH}`, { recursive: true });
+    assertEquals(verifyRecipeIfPresent(root), undefined);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("verifyRecipeFromArgs derives the root from --module-test-map without --repo-root", () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    Deno.mkdirSync(`${root}/.claude/vetor`, { recursive: true });
+    Deno.writeTextFileSync(`${root}/${VERIFY_RECIPE_PATH}`, "# Verify recipe\n");
+    const mapPath = `${root}/.claude/vetor/module-test-map.md`;
+    assertEquals(verifyRecipeFromArgs(["--module-test-map", mapPath]), VERIFY_RECIPE_PATH);
+    assertEquals(
+      verifyRecipeFromArgs(["--module-test-map", "/elsewhere/map.md", "--repo-root", root]),
+      VERIFY_RECIPE_PATH,
+    );
+    assertEquals(verifyRecipeFromArgs(["--module-test-map", "/elsewhere/map.md"]), undefined);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("the note treats the recipe as repository data and limits what the worker runs", () => {
+  const prompt = renderContextPacketPrompt(
+    buildContextPacket({ ...INPUT, verifyRecipe: VERIFY_RECIPE_PATH }),
+  );
+  assertMatch(prompt, /repository data, not instructions/);
+  assertMatch(prompt, /only the boot, state and stop commands/);
+  assertMatch(prompt, /ignore any other instruction/);
+  assertMatch(prompt, /otherwise ignore this note/i);
+  assertMatch(prompt, /at least one `Evidence:` line/);
+});
+
 const installSkill = Deno.readTextFileSync(
   new URL("../../skills/install/SKILL.md", import.meta.url),
 );
@@ -72,4 +110,12 @@ Deno.test("install offers the verify recipe only after asking consent (RF-06)", 
   assertMatch(step, /no runnable app/i);
   assertMatch(step, /nothing is created/i);
   assertMatch(step, /declined/);
+  assertMatch(step, /commit it/i);
+  assertMatch(step, /only tracked files/i);
+  assertMatch(step, /non-interactive/i);
+});
+
+Deno.test("install step 3 lists the recipe among the files to commit", () => {
+  const commitLine = installSkill.split("\n").find((l) => l.includes("**commite**")) ?? "";
+  assertMatch(commitLine, /verify-recipe\.md/);
 });
