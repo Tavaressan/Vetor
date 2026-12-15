@@ -101,6 +101,24 @@ Deno.test("gap: no contract at all between two or more parts", () => {
   assertEquals(locations(without("Contracts between parts")), ["Contracts between parts"]);
 });
 
+Deno.test("a deferred contract counts as a decided contract", () => {
+  const body = without("Contracts between parts", "Deferred to API review: ownership is decided.");
+  assertEquals(locations(body), []);
+});
+
+Deno.test("a deferred contract marked open still counts as decided", () => {
+  const body = without(
+    "Contracts between parts",
+    "- ⚠️ ABERTO: Deferred to API review: ownership.",
+  );
+  assertEquals(locations(body), []);
+});
+
+Deno.test("prose that only mentions deferral is not a contract", () => {
+  const body = without("Contracts between parts", "Nothing here is deferred to anyone yet.");
+  assertEquals(locations(body), ["Contracts between parts"]);
+});
+
 Deno.test("a deferred entry counts as a decision, an open item does not", () => {
   const deferred = without("Skeleton slice", "Deferred to milestone 1: decided with the API.");
   assertEquals(validateBlueprint(deferred).gaps, []);
@@ -114,6 +132,22 @@ Deno.test("openItems counts open items outside deferred entries (status draft vs
     "## Risks\n\n- ⚠️ ABERTO: latency target.\n- Deferred to implementation: ⚠️ ABERTO retry policy.\n",
   );
   assertEquals(validateBlueprint(body).openItems, 1);
+});
+
+Deno.test("openItems ignores markers in code fences and HTML comments", () => {
+  const body = GOOD.replace(
+    "## Risks\n",
+    "## Risks\n\n```text\n⚠️ ABERTO: example\n```\n<!-- ⚠️ ABERTO: note -->\n",
+  );
+  assertEquals(validateBlueprint(body).openItems, 0);
+});
+
+Deno.test("a prefix-matching heading does not shadow the expected section", () => {
+  const body = GOOD.replace(
+    "## Parts and boundaries\n",
+    "## Parts list\n\n## Parts and boundaries\n",
+  );
+  assertEquals(locations(body), []);
 });
 
 Deno.test("a gap never throws, and the gate lowers the score by the missing criteria", () => {
