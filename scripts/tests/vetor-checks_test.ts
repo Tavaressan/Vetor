@@ -1813,3 +1813,58 @@ Deno.test("judge-scan ignores tests added to the base after the branch point", a
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+// draft-inspect (RF-08): reflow outside the formatter scope, writes outside the worktree
+async function makeDraftFixture() {
+  const worktree = await makeRepo();
+  const root = await makeRepo();
+  await Deno.writeTextFile(
+    `${worktree}/deno.json`,
+    JSON.stringify({ fmt: { include: ["scripts/"] } }),
+  );
+  await Deno.mkdir(`${worktree}/scripts`);
+  await Deno.mkdir(`${worktree}/skills`);
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 1;\n");
+  await Deno.writeTextFile(`${worktree}/skills/doc.md`, "one two three\nfour five six\n");
+  await git(["add", "."], worktree);
+  await git(["commit", "-q", "-m", "base"], worktree);
+  await Deno.writeTextFile(`${root}/README.md`, "root\n");
+  await git(["add", "."], root);
+  await git(["commit", "-q", "-m", "root"], root);
+  const beforeFile = `${worktree}.before`;
+  const snap = await runVetorChecks(worktree, "draft-inspect", "snapshot-root", root);
+  await Deno.writeTextFile(beforeFile, snap.stderr);
+  return { worktree, root, beforeFile };
+}
+
+Deno.test("draft-inspect removes a reflow-only hunk outside the formatter scope", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  await Deno.writeTextFile(`${worktree}/skills/doc.md`, "one two\nthree four five\nsix\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stderr, "REFLOW removed (outside formatter scope): skills/doc.md");
+  assertEquals(
+    await Deno.readTextFile(`${worktree}/skills/doc.md`),
+    "one two three\nfour five six\n",
+  );
+  assertEquals(await Deno.readTextFile(`${worktree}/scripts/a.ts`), "export const a = 2;\n");
+});
+
+Deno.test("draft-inspect rejects a file written outside the worktree", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  await Deno.writeTextFile(`${root}/stray.txt`, "leak\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 1);
+  assertStringIncludes(result.stderr, "files written outside the worktree");
+  assertStringIncludes(result.stderr, "stray.txt");
+});
+
+Deno.test("draft-inspect accepts a clean draft", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stderr, "CLEAN");
+});
