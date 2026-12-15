@@ -1,8 +1,8 @@
 // Worker metrics CLI (#695). Harness-agnostic: any harness can call `record` after a worker ends.
 //
 //   deno run -A scripts/worker-metrics.ts record --branch <b> [--status <file>] [--transcript <jsonl>]
-//       [--harness <name>] [--agent-id <id>] [--agent-type <type>]
-//   deno run -A scripts/worker-metrics.ts report [--by status|model|issue|agentType|harness]
+//       [--harness <name>] [--agent-id <id>] [--agent-type <type>] [--profile <name>] [--outcome <text>]
+//   deno run -A scripts/worker-metrics.ts report [--by status|model|issue|agentType|harness|profile]
 //       [--file <workers.jsonl>]
 //
 // `record` appends one line to <repo-root>/.claude/vetor/metrics/workers.jsonl (gitignored).
@@ -26,9 +26,15 @@ async function record(): Promise<never> {
   const branch = flag("branch") ?? wt.branch;
   const statusFile = flag("status") ?? effectiveStatus(wt.root, branch, wt.toplevel).path;
   let statusText = "";
-  try {
-    statusText = Deno.readTextFileSync(statusFile);
-  } catch { /* no status file: record the outcome as empty */ }
+  const outcome = flag("outcome");
+  if (outcome) {
+    // Sessions (`vetor session`) have no status file: the caller names the outcome.
+    statusText = `Status: ${outcome}\n`;
+  } else {
+    try {
+      statusText = Deno.readTextFileSync(statusFile);
+    } catch { /* no status file: record the outcome as empty */ }
+  }
 
   const result = recordWorker({
     root: wt.root,
@@ -37,6 +43,7 @@ async function record(): Promise<never> {
     harness: flag("harness") ?? "unknown",
     agentId: flag("agent-id"),
     agentType: flag("agent-type"),
+    profile: flag("profile"),
     transcriptPath: flag("transcript"),
   });
   if (!result) {
@@ -53,6 +60,8 @@ const KEYS: Record<string, (r: WorkerRecord) => string> = {
   issue: (r) => r.issue === null ? "(none)" : `#${r.issue}`,
   agentType: (r) => r.agentType ?? "(unknown)",
   harness: (r) => r.harness,
+  // Records without a profile (workers, or sessions before #722) are not `full` sessions.
+  profile: (r) => r.profile ?? "(none)",
 };
 
 async function report(): Promise<never> {

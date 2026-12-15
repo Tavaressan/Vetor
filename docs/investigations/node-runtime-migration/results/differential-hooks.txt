@@ -1,0 +1,15 @@
+SAME	exit=0/0	safety-check: bash allow
+SAME	exit=2/2	safety-check: bash push to master
+SAME	exit=2/2	safety-check: bash reset --hard
+SAME	exit=2/2	safety-check: bash push from non-GREEN worker
+SAME	exit=2/2	safety-check: cursor top-level command
+SAME	exit=0/0	safety-check: worker write inside worktree
+SAME	exit=2/2	safety-check: worker write outside worktree
+SAME	exit=2/2	safety-check: worker write from repo root
+SAME	exit=2/2	safety-check: codex apply_patch outside
+SAME	exit=0/0	safety-check: unreadable payload
+SAME	exit=0/0	check-status: subagent stop, non-terminal status
+SAME	exit=0/0	check-edit: post-edit on markdown
+SAME	exit=0/0	session-check: session start
+SAME	exit=0/0	skill-budget: --json on the repo (36667 bytes)
+14 cases, 0 mismatches

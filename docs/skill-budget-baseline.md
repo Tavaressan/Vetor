@@ -57,7 +57,7 @@ trimming refactors (#571–#581), the alias removal (#567) and the new 3D skills
 | coordinator | 20038 | 7796 | 36193 | 47827 |
 | ship | 9374 | 2678 | 16684 | 22145 |
 | guardian | 13018 | 1412 | 9817 | 17122 |
-| now | 8861 | 899 | 9817 | 15874 |
+| now | 8861 | 899 (999 after #719 and #720) | 9817 | 15874 |
 | architecture-review | 11086 | 5530 | 9817 | 14548 |
 | backlog | 12112 | 6571 | 8370 | 13104 |
 | spec | 17335 (`spec-validate`, 3742, was separate) | 11890 | 9817 | 18036 |
@@ -106,3 +106,10 @@ trimming refactors (#571–#581), the alias removal (#567) and the new 3D skills
 3. Review which `fix` text duplicates `issue-worker.md` and `tdd-conventions.md`.
 4. Add `3d-production` and `blender-authoring` entries to `skill-budget.json` instead of falling
    back to the default.
+
+## Root `CLAUDE.md` (2026-12-13, issue #753)
+
+The language rule lives in a root `CLAUDE.md` so the coordinator and every worker load it, worktrees
+included. It is not a skill, so `skill-budget.ts` does not count it, but it costs about 125 tokens
+(500 characters / 4) in every session of this repository. `scripts/tests/skill-invariants_test.ts`
+caps it at 1600 characters; keep it a pointer to `wiki/Desenvolvimento.md`, not a copy.

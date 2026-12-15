@@ -7,6 +7,7 @@
 // `Blocked on`/`Options`/`Recommendation` e acrescenta `Suspended at`, `Worktree` e `Timeout`, o
 // bastante para reconstruir a inbox se o JSON for apagado ou corrompido.
 
+import { formatJudgeApprovalLine, judgeApprovalLineFromStatus } from "./judge-changes.ts";
 import { run } from "./project.ts";
 import { statusFilePath } from "./status.ts";
 
@@ -296,6 +297,11 @@ export interface ResolveInput {
   /** Decisão tomada pelo temporizador, não pelo humano: ganha a tag `[OPTIMISTIC_DECISION]`. */
   optimistic?: boolean;
   checkpointTag?: string;
+  /**
+   * RF-05: comma-separated paths of approved judge changes, recorded in the resumed status file
+   * with the decision id. Only a human resolution can carry it; optimistic resolution rejects it.
+   */
+  judgeChangesApproved?: string;
   now?: Date;
 }
 
@@ -317,6 +323,12 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
   const { root, id, decision } = input;
   const now = input.now ?? new Date();
 
+  if (input.optimistic && input.judgeChangesApproved !== undefined) {
+    throw new Error(
+      `${id}: judge-change approval requires a human resolution, not an optimistic one`,
+    );
+  }
+
   const inbox = loadInbox(root, now);
   const entry = inbox.pendingDecisions.find((candidate) => candidate.id === id);
   if (!entry) throw new Error(`decisão não encontrada na inbox: ${id}`);
@@ -333,7 +345,13 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
     ? `[OPTIMISTIC_DECISION] ${id}: sem resposta em ${entry.timeoutSeconds}s, aplicada a opção ` +
       `(Recommended); checkpoint ${input.checkpointTag ?? "indisponível"}`
     : `Decisão humana recebida (${id})`;
-  const resumed = [
+  // Only a human resolution sets or carries a judge-change approval (RF-05).
+  const judgeApproval = input.optimistic
+    ? undefined
+    : input.judgeChangesApproved !== undefined
+    ? formatJudgeApprovalLine(input.judgeChangesApproved, id)
+    : judgeApprovalLineFromStatus(current);
+  const resumedLines = [
     header,
     `Updated: ${now.toISOString()}`,
     "Status: RUNNING",
@@ -341,8 +359,9 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
     `Last action: ${lastAction}`,
     `${input.optimistic ? "Decisão otimista" : "Decisão humana"}: ${decision}`,
     "Next: retomar a iteração no worktree com a decisão acima",
-    "",
-  ].join("\n");
+  ];
+  if (judgeApproval) resumedLines.push(judgeApproval);
+  const resumed = `${resumedLines.join("\n")}\n`;
 
   inbox.pendingDecisions = inbox.pendingDecisions.filter((candidate) => candidate.id !== id);
   writeInbox(root, inbox);

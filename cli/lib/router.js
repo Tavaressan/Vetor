@@ -5,6 +5,8 @@ const { update } = require('./commands/update.js');
 const { status } = require('./commands/status.js');
 const { doctor } = require('./commands/doctor.js');
 const { uninstall } = require('./commands/uninstall.js');
+const { context } = require('./commands/context.js');
+const { session } = require('./commands/session.js');
 const { printBanner } = require('./banner.js');
 const { version } = require('../package.json');
 
@@ -20,6 +22,24 @@ const COMMANDS = {
   update: { fn: update, description: 'Atualiza a instalação existente a partir do manifesto', flags: {} },
   status: { fn: status, description: 'Mostra o status da instalação por engine', flags: {} },
   doctor: { fn: doctor, description: 'Verifica os pré-requisitos do Vetor', flags: {} },
+  context: {
+    fn: context,
+    description: "Measures the session's fixed context per source and recommends a profile",
+    flags: {
+      json: { type: 'boolean', description: 'Prints the result as JSON' },
+    },
+  },
+  session: {
+    fn: session,
+    passthrough: true,
+    description: 'Starts Claude Code with only what the profile allows (vetor session --profile <name> [-- <args>])',
+    flags: {
+      profile: { type: 'string', description: 'Context profile (blueprint, dev, full or custom)' },
+      'keep-plugin': { type: 'string', multiple: true, description: 'Keeps a plugin for this session only (repeatable)' },
+      'dry-run': { type: 'boolean', description: 'Shows the command and the files without running them' },
+      'print-alias': { type: 'boolean', description: 'Prints a shell alias and the environment variables equivalent to the profile' },
+    },
+  },
   uninstall: {
     fn: uninstall,
     description: 'Remove os arquivos instalados pelo Vetor',
@@ -44,6 +64,7 @@ function normalizeFlags(flags = {}) {
     const shortFlag = rawShort ? (rawShort.startsWith('-') ? rawShort : `-${rawShort}`) : undefined;
     const prop = def.property || toCamelCase(cleanName);
     const type = def.type || 'boolean';
+    const multiple = def.multiple === true;
     const description = def.description || '';
 
     const entry = {
@@ -52,6 +73,7 @@ function normalizeFlags(flags = {}) {
       shortFlag,
       prop,
       type,
+      multiple,
       description,
     };
 
@@ -142,6 +164,7 @@ function parseCommandArgs(command, entry, rawArgs) {
       } else {
         return { error: `Opção ${flagKey} requer um valor` };
       }
+      if (flagDef.multiple) val = [...(options[flagDef.prop] ?? []), val];
       options[flagDef.prop] = val;
       options[flagDef.name] = val;
     }
@@ -171,7 +194,12 @@ function run(argv, callerOptions = {}) {
     return;
   }
 
-  const parsed = parseCommandArgs(command, entry, args);
+  // `--` ends Vetor's options; the rest goes unchanged to the target command (e.g. session).
+  const sep = entry.passthrough ? args.indexOf('--') : -1;
+  const ownArgs = sep === -1 ? args : args.slice(0, sep);
+  const passthrough = sep === -1 ? [] : args.slice(sep + 1);
+
+  const parsed = parseCommandArgs(command, entry, ownArgs);
   if (parsed.showHelp) {
     printCommandHelp(command, entry);
     return;
@@ -184,7 +212,7 @@ function run(argv, callerOptions = {}) {
     return;
   }
 
-  const finalOptions = { ...callerOptions, ...parsed.options };
+  const finalOptions = { ...callerOptions, ...parsed.options, ...(sep === -1 ? {} : { passthrough }) };
   const cwd = finalOptions.cwd ?? process.cwd();
 
   // Comandos podem ser assíncronos (ex.: install, com prompt interativo) — aguarda a

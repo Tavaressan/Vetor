@@ -101,6 +101,7 @@ Ele detecta o runtime do repositório, gera o mapeamento de comandos de teste e 
 | `/vetor:spec [tema]` | Descobre contexto do projeto (filesystem) e rascunha uma Spec estruturada a partir de um tema |
 | `/vetor:spec --validate <path>` | Valida a qualidade de uma Spec (RF/RNF, Acceptance Criteria, Non-Goals) e reporta um score 0-100 |
 | `/vetor:backlog [tema]` | Ideação guiada por docs do projeto → batch de issues GitHub com aprovação humana |
+| `/vetor:blueprint <ideia|#N|--from arquivo|--resume slug>` | Conversa que define o sistema de ponta a ponta antes de executar e grava `docs/blueprints/<slug>.md` ao convergir |
 | `/vetor:coordinator [label] [--headless]` | Despacho paralelo de issues para sub-agentes isolados, com merge serializado |
 | `/vetor:worktree-create <type> <slug> [issue#]` | Cria worktree isolado, headless |
 | `/vetor:fix <descrição>` | Loop autônomo reproduce → fix → rebuild → test (máx. 5 iterações) |

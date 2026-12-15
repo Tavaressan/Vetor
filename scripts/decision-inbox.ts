@@ -7,7 +7,8 @@
 //     [--timeout <segundos>] [--root <repo-root>]
 //   deno run -A scripts/decision-inbox.ts list [--root <repo-root>]
 //   deno run -A scripts/decision-inbox.ts resolve --id <dec-issue-N> \
-//     (--option <n> | --decision-file <path> | --optimistic) [--root <repo-root>]
+//     (--option <n> | --decision-file <path> | --optimistic) [--approve-judge-changes <paths>] \
+//     [--root <repo-root>]
 //   deno run -A scripts/decision-inbox.ts drop --id <dec-issue-N> [--root <repo-root>]
 //
 // `drop` tira a pendência da inbox sem retomar o worker: é a ejeção graciosa (issue #501), e quem
@@ -22,6 +23,10 @@
 // num arquivo escrito pelo coordinator (`--decision-file`). `--optimistic` aplica a opção
 // `(Recommended)` do worker, cria antes a tag local `_vetor_checkpoint_*` e não resolve nada se a
 // tag falhar.
+//
+// `--approve-judge-changes <path>[,<path>]` (RF-05) records a human approval of changes to
+// pre-existing tests in the status file, as `Judge changes approved: <paths> (decision <id>)`.
+// It is refused together with `--optimistic`: the timer never approves judge changes.
 
 import {
   createCheckpointTag,
@@ -121,6 +126,17 @@ async function resolve(args: string[]): Promise<void> {
     );
   }
   const decision = decisionText(args, entry);
+  const judgeChangesApproved = flagValue(args, "--approve-judge-changes");
+  if (args.includes("--approve-judge-changes")) {
+    if (!judgeChangesApproved || judgeChangesApproved.startsWith("--")) {
+      fail("--approve-judge-changes requires a comma-separated list of repo-relative paths");
+    }
+    if (optimistic) {
+      fail(
+        "--approve-judge-changes requires a human resolution and cannot be used with --optimistic",
+      );
+    }
+  }
 
   const checkpointTag = optimistic
     ? await createCheckpointTag(
@@ -130,8 +146,21 @@ async function resolve(args: string[]): Promise<void> {
       `Checkpoint do Vetor antes do avanço otimista (${id})`,
     )
     : undefined;
-  const resolved = resolveDecision({ root, id, decision, optimistic, checkpointTag, now });
-  print({ ...resolved, decision, checkpointTag: checkpointTag ?? null });
+  const resolved = resolveDecision({
+    root,
+    id,
+    decision,
+    optimistic,
+    checkpointTag,
+    judgeChangesApproved,
+    now,
+  });
+  print({
+    ...resolved,
+    decision,
+    checkpointTag: checkpointTag ?? null,
+    judgeChangesApproved: judgeChangesApproved ?? null,
+  });
 }
 
 async function drop(args: string[]): Promise<void> {

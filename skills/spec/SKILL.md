@@ -210,6 +210,9 @@ capacidade independente — sinal disso é a presença de qualquer um destes:
 - capacidades que poderiam ser entregues, testadas ou desativadas de forma separada;
 - dependências ou fronteiras funcionais claras entre partes do tema.
 
+Se a decomposição tiver componentes em 2+ módulos com dependência entre eles, ofereça no passo 5 a
+seção opcional `## Interface Contract` (tabela do template; Specs sem ela seguem válidas).
+
 Se **nenhum** desses sinais aparecer (tema já é uma única capacidade atômica, ex.: "adicionar botão
 de copiar no card de resultado"), pule este passo e o passo 4 — vá direto ao passo 5.
 

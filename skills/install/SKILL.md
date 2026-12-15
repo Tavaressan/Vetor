@@ -92,12 +92,12 @@ existe é preservado (o JSON de saída informa o que foi criado e o que foi pula
 O script grava:
 - `.claude/vetor/module-test-map.md` — comandos de teste por módulo e mapeamento por prefixo de path. Quando a raiz possui runtime detectado, ela é sempre incluída como módulo (`./`). Subdiretórios ignorados pelo `.gitignore` (verificados via `git check-ignore`) nunca viram módulos falsos positivos. Em projetos Node sem script `test` no `package.json`, o comando é composto a partir dos scripts de validação presentes (ex.: `npm run lint && npm run build`) com anotação no mapa de ausência de suíte de testes dedicada; caso nenhum script sirva, grava `AJUSTE:` explícito em vez de um comando inválido;
 - `.claude/vetor/config.json` — `runtime`, `packageManager` e `testCommand` detectados (incluindo o comando composto ou `AJUSTE:` em projetos Node sem script de teste), preservando
-  o `maxConcurrentWorkers` (opcional; sem default — ausente, o coordinator recomenda pela largura da onda), o bloco `knowledge` (`enabled`/`provider`) e o bloco opcional
+  o `maxConcurrentWorkers` (opcional; sem default — ausente, o coordinator recomenda pela largura da onda), o `maxPendingReview` (opcional; inteiro positivo, ausente ou `0` = sem limite; valor inválido é ignorado com aviso e nunca gravado — ver `wiki/Configuracao.md`), o bloco `knowledge` (`enabled`/`provider`) e o bloco opcional
   `delegation` (`preferredRuntime` — ver `delegate-to-runtime.md`) e o bloco opcional `hooks`
   (`typecheckOnEdit: true` liga o `tsc` a cada edição em projetos Node/TS — ver `wiki/Configuracao.md`)
   e a chave opcional `prewarmWorktrees` (`true` liga o pre-warming de worktrees do coordinator — ver
   `wiki/Configuracao.md`) e as chaves opcionais `workerModel` (modelo de todos os workers do coordinator,
-  sobrepõe a escolha automática) e `opusDispatch` (`false` desliga o Opus — ver `wiki/Configuracao.md`), se já existirem. O
+  sobrepõe a escolha automática) `opusDispatch` (`false` desliga o Opus) e `workerEffort` (esforço de raciocínio repassado aos workers; ver `wiki/Configuracao.md`), se já existirem. O
   `prepare-worktree.ts` lê isso para saber como preparar cada worktree. O arquivo só é regravado
   quando o conteúdo semântico muda: reinstalar sem `--force` com valores iguais não altera nenhum byte
   (formatação preexistente, como arrays compactos, é preservada);
@@ -189,29 +189,38 @@ do install" de `../shared/references/autonomous-permissions.md`: ela checa as re
 acrescenta com anuência e sem alterar nada do que existe, e recomenda `/auto-mode-setup` e
 `/fewer-permission-prompts` sem dispará-los.
 
-### 2.e — Detectar outros harnesses e propor delegação (opcional)
+### 2.e — Offer the `needs-blueprint` label (optional)
 
-Delegar tarefas mecânicas a outro CLI de IA instalado poupa tokens do harness principal. Este passo
-só detecta e propõe; nada é gravado sem anuência.
+`/vetor:now` and the coordinator route abstract issues through the `needs-blueprint` label. Only
+this step creates it; the coordinator never creates labels.
 
-```bash
-deno run -A "$SKILL_DIR/../../scripts/detect-delegation.ts" [--headless]
-```
+1. Without `gh`, without a GitHub remote, or if `gh label list` fails, record "not applicable" and
+   move on.
+2. If `gh label list --search needs-blueprint --json name` already shows it, change nothing and
+   record "already existed".
+3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip" record "declined".
+4. On "create", run
+   `gh label create needs-blueprint --description "Abstract issue: needs a blueprint before dispatch"`
+   and record "created". If the command fails, report the error and record "declined".
 
-A detecção é passiva (procura `agy`, `opencode`, `codex`, `copilot`, `cursor-agent`, `qwen` e `kiro-cli` no PATH, nunca executa os CLIs). O JSON traz
-`available`, `preferred` (de `delegation.preferredRuntime`) e `selection`.
+Removing the plugin leaves the label in place: the repository owns it.
 
-1. `available` vazio, ou `preferred` já configurado: registre o estado e siga. Não pergunte.
-2. Sessão `--headless`: só reporte os detectados no sumário; sem interlocutor, a delegação não é tácita.
-3. Caso contrário, faça **uma** pergunta via `AskUserQuestion`: liste os detectados e explique o escopo
-   (o runtime rascunha texto, logs e resoluções de conflito; o Vetor valida; merge, testes e commit
-   ficam com o agente; grupos inteiros só pelo contrato de `issue-coordinator-dispatch.md`, "Dispatch para runtime
-   externo"). Opções: um runtime detectado por vez, ou "não delegar". Em harness sem perguntas
-   estruturadas, pergunte no chat.
-4. Em um runtime escolhido, rode `detect-delegation.ts --save <runtime>` (só grava
-   `delegation.preferredRuntime`). Em "não delegar", não grave nada: as skills seguem inline.
+### 2.f — Offer the verify recipe (optional)
 
-Registre "salvo: <runtime>", "já configurado", "recusado", "nenhum detectado" ou "só reportado (headless)".
+Workers on user-visible issues run the app through `.claude/vetor/verify-recipe.md` before `GREEN`.
+
+1. If the file exists, change nothing: "already existed".
+2. With no runnable app (no start command in `package.json`, `Makefile`, `deno.json` or similar),
+   nothing is created: "not applicable (no runnable app)".
+3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip", nothing is created: "declined".
+4. On "create", write `.claude/vetor/verify-recipe.md` with the headings Boot, Determinism (seed,
+   clock), Reach a state, Stop, filled from what you detected, `TODO` where unknown: "created".
+   Ask the user to commit it: worktrees hold only tracked files. A non-interactive run treats the
+   answer as "declined".
+
+### 2.g — Offer delegation to another harness (optional)
+
+Follow `references/delegation.md`.
 
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
@@ -232,12 +241,14 @@ Arquivos configurados:
 - [<x ou ->] CLAUDE.md — bloco de capacidades <inserido | atualizado | ignorado (importa @AGENTS.md) | não encontrado (arquivo ausente)>
 - [<x ou ->] AGENTS.md — bloco de capacidades <inserido | atualizado | não encontrado (arquivo ausente)>
 - [<x ou ->] .ai-memory.toml — escopo do ai-memory <criado | já existia | recusado>
-- [<x ou ->] Delegação multi-harness <salvo: runtime | já configurado | recusado | nenhum detectado | só reportado (headless)>
+- [<x ou ->] Label `needs-blueprint` <created | already existed | declined | not applicable>
+- [<x ou ->] Verify recipe `.claude/vetor/verify-recipe.md` <created | already existed | declined | not applicable (no runnable app)>
+- [<x ou ->] Delegation <saved: runtime | already set | declined | none detected | headless>
 - [<x ou ->] Permissões para fluxos autônomos <acrescentadas em settings.json | acrescentadas em settings.local.json | já configuradas | recusado | não se aplica>
 
 Próximos passos recomendados:
 1. Abra e revise o arquivo `.claude/vetor/module-test-map.md` para garantir que os comandos de teste headless e os mapeamentos de pasta de seu projeto estejam 100% corretos.
-2. Revise e **commite** os arquivos de configuração e regras (`.claude/vetor/config.json`, `.claude/vetor/module-test-map.md`, `.claude/rules/vetor/` e, se criado no passo 2.c, `.ai-memory.toml`). Os issue-workers rodam em worktrees, que só contêm arquivos rastreados pelo git — arquivos untracked não chegam até eles e deixam os workers sem mapa de testes nem regras.
+2. Revise e **commite** os arquivos de configuração e regras (`.claude/vetor/config.json`, `.claude/vetor/module-test-map.md`, `.claude/rules/vetor/` e, se criados, `.ai-memory.toml` (passo 2.c) e `.claude/vetor/verify-recipe.md` (passo 2.f)). Os issue-workers rodam em worktrees, que só contêm arquivos rastreados pelo git — arquivos untracked não chegam até eles e deixam os workers sem mapa de testes nem regras.
    **Importante (evitar divergência no squash do ship):** se os arquivos forem commitados na branch default local sem push, os worktrees do coordinator nascerão desse commit local. Quando o `ship` realizar squash merge no GitHub, a default remota avançará com um hash diferente e a default local deixará de ser ancestral de `origin/<default>`, falhando no `sync-root` (passo 11 do ship). Use uma das duas opções suportadas:
    - **(a) Commit + push direto na branch default:** comite os arquivos de config na default local e faça `git push origin <default>` antes de despachar o coordinator; ou
    - **(b) PR dedicada para a configuração:** crie uma branch/PR com a configuração do Vetor e faça merge na branch default antes do primeiro dispatch do coordinator.
@@ -259,5 +270,7 @@ também o resultado do passo 2.b: se o bloco de capacidades foi inserido, atuali
 - Nunca execute ações destrutivas em arquivos de configuração existentes sem a flag `--force`
 - Nunca altere códigos de negócio ou arquivos fora de `.claude/vetor/` e `.claude/rules/vetor/` — as
   únicas exceções são o bloco de capacidades em `CLAUDE.md`/`AGENTS.md` (passo 2.b) e o
-  `.ai-memory.toml` (passo 2.c), criado só com anuência do usuário e nunca sobrescrito
+  `.ai-memory.toml` (passo 2.c), criado só com anuência do usuário e nunca sobrescrito, e a label
+  `needs-blueprint` (passo 2.e), criada só com anuência e nunca recriada se já existir, e a verify
+  recipe `.claude/vetor/verify-recipe.md` (passo 2.f), criada só com anuência e nunca sobrescrita
 - Nunca escreva em `.claude/rules/` fora do subdiretório `vetor/` — esse espaço é do usuário

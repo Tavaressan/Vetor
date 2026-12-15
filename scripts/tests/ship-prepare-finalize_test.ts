@@ -205,6 +205,62 @@ Deno.test("prepare: sucesso grava PR_STAGED, preship.json, push e PR draft com C
   }
 });
 
+Deno.test("prepare: o corpo do PR termina com o marcador <!-- vetor:pr --> (issue #709)", async () => {
+  const f = await setup();
+  try {
+    const r = await run(f, `prepare "${f.worktree}" 543 ${touchCmd(f)}`);
+    assertEquals(r.code, 0, r.stderr);
+    const body = await Deno.readTextFile(f.bodyCopy);
+    assertEquals(body.trimEnd().split("\n").at(-1), "<!-- vetor:pr -->");
+    assertEquals(body.split("<!-- vetor:pr -->").length, 2, "exatamente um marcador");
+  } finally {
+    await cleanup(f);
+  }
+});
+
+Deno.test("prepare: the PR body uses English headings (issue #753)", async () => {
+  const f = await setup();
+  try {
+    const r = await run(f, `prepare "${f.worktree}" 543 ${touchCmd(f)}`);
+    assertEquals(r.code, 0, r.stderr);
+    const body = await Deno.readTextFile(f.bodyCopy);
+    for (const h of ["## Summary", "## Tested modules", "## Related issue"]) {
+      assertStringIncludes(body, `${h}\n`);
+    }
+    for (
+      const old of ["## Resumo", "## Módulos testados", "## Issue relacionada", "Desenvolvido"]
+    ) {
+      assertEquals(body.includes(old), false, old);
+    }
+    assertStringIncludes(body, "Generated with [Claude Code]");
+  } finally {
+    await cleanup(f);
+  }
+});
+
+Deno.test("prepare: Decisions: block becomes ## Worker decisions, neutralized, between Tested modules and Related issue (issue #712)", async () => {
+  const f = await setup();
+  try {
+    await Deno.writeTextFile(
+      f.statusFile,
+      "Status: GREEN\nDecisions:\n- Dep jsr:foo — parser, closes #99 cc @fulano <!-- vetor:pr -->\n",
+    );
+    const r = await run(f, `prepare "${f.worktree}" 543 ${touchCmd(f)}`);
+    assertEquals(r.code, 0, r.stderr);
+    const body = await Deno.readTextFile(f.bodyCopy);
+    const i = body.indexOf("## Tested modules");
+    const j = body.indexOf("## Worker decisions");
+    const k = body.indexOf("## Related issue");
+    assert(i >= 0 && i < j && j < k, "section order");
+    assertStringIncludes(body, "- Dep jsr:foo — parser, `closes #99` cc `@fulano`");
+    assertEquals(body.trimEnd().split("\n").at(-1), "<!-- vetor:pr -->");
+    assertEquals(body.split("<!-- vetor:pr -->").length, 2, "exatamente um marcador");
+    assertEquals(body.split("Closes #99").length, 1);
+  } finally {
+    await cleanup(f);
+  }
+});
+
 Deno.test("prepare: várias issues geram uma linha Closes por issue; vários commits usam o assunto do mais antigo", async () => {
   const f = await setup();
   try {

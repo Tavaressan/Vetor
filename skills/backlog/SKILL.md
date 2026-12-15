@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Núcleo: ler, editar e rodar shell. Opcional: perguntas (fallback em shared/references/harness-capabilities.md)."
 metadata:
   author: vitortavares
-  version: "1.0.2"
+  version: "1.1.0"
 ---
 
 Você é o ideador de backlog do Vetor. Sua missão é propor issues GitHub bem fundamentadas, ancoradas
@@ -56,7 +56,7 @@ na documentação existente do projeto, e criá-las em batch após aprovação d
 
 No modo **avulsa**:
 
-1. Gere **exatamente 1 proposta** no formato de §3 (o mínimo de 3-8 não se aplica).
+1. Gere **exatamente 1 proposta** no formato de §3 (a regra de quantidade de §3 não se aplica).
 2. Rode a checagem de duplicatas de §4 normalmente — nunca pule essa etapa.
 3. **Pule o artefato de planning mode (§5)** — a aprovação já foi dada. Vá direto para §6.
 4. Se §4 encontrar duplicata ou candidato a vínculo, **não crie automaticamente**: apresente as
@@ -126,7 +126,10 @@ levantar nenhuma ambiguidade crítica, pule direto para a Fase 3 sem gerar uma r
 
 ### 3 — Gerar propostas
 
-Proponha de **3 a 8 issues** no formato:
+Propose as many issues as the confirmed gaps need: no fixed minimum or maximum. The size rule is
+per issue (below). Group a long batch by module or theme in the single approval checkpoint.
+
+Format:
 
 ```
 ### Issue N: <título curto>
@@ -148,6 +151,12 @@ Proponha de **3 a 8 issues** no formato:
 
 Cada proposta deve estar ancorada em entidade, dívida técnica ou gap confirmado; ter critério de
 aceite verificável; e ser atômica o suficiente para caber em um PR.
+
+**Skeleton structure (optional):** if the theme touches 2 or more modules, or the proposed issues
+depend on each other, also propose a skeleton issue (minimal end-to-end slice) plus refinement
+issues. The skeleton's acceptance criteria list every placeholder it will leave, with the number of
+the refinement issue and the `VETOR-PLACEHOLDER(#N)` form from
+`../shared/references/placeholder-marker.md`. The `#N` only exists after creation: fill it in at §6.b.
 
 **Seam de Teste**: derive-o da mesma âncora já usada para o resto da proposta (§1/§2.a) — proponha
 com base no `module-test-map.md` e na interface pública já conhecida do módulo, sem pesquisa
@@ -204,6 +213,10 @@ Gere ou atualize `implementation_plan.md` (com `request_feedback: true` e `user_
 - **Ação sugerida:** <descartar | manter | mesclar | vincular (confirmação empírica)>
 - **Descrição:** <descrição>
 ```
+
+If §3 proposed the skeleton, offer the structure as one more option of this same checkpoint (no
+extra round of questions): **structured** (skeleton + blocked refinements) or **unstructured** (the
+batch as today, no dependencies).
 
 Não crie as issues imediatamente. Aguarde a aprovação explícita do usuário.
 
@@ -273,6 +286,19 @@ gh issue create \
 
 _(Se tipo e/ou módulo não existirem no repositório, omita o label correspondente; se nenhum existir,
 omita a flag `--label` inteira)._
+
+**Structured batch (only if approved):** create the skeleton and then the refinements, all with the
+footer. Fill in the placeholders' `#N` by rewriting the skeleton's full body, footer included
+(`gh issue edit --body-file`). For each refinement, record the native dependency:
+
+```bash
+gh api repos/{owner}/{repo}/issues/<refinement>/dependencies/blocked_by -F issue_id=<skeleton id>
+```
+
+`issue_id` is the issue's `id` (`gh api repos/{owner}/{repo}/issues/<skeleton> --jq .id`), not its
+number. If the API fails, edit the body of the already published refinement and insert `Blocked by
+#<skeleton>` before the footer, which every re-edit preserves; `coordinator/references/waves.md`
+already recognizes it. Without the structure, none of this applies.
 
 #### 6.c — Confirmação
 

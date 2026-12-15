@@ -84,10 +84,24 @@ Deno.test("invariante: os workers declaram que não fazem push, PR nem merge", (
   }
 });
 
+Deno.test("invariant: install creates the needs-blueprint label only with consent", () => {
+  const install = read("skills/install/SKILL.md");
+  // Find the step by title, not by number: other steps may be renumbered (#703).
+  const start = install.search(/^### 2\.[a-z] — Offer the `needs-blueprint` label/m);
+  assert(start >= 0, "install must have a step that offers the needs-blueprint label");
+  const rest = install.slice(start + 4);
+  const step = rest.slice(0, rest.search(/^### /m));
+  assert(step.includes("gh label create needs-blueprint"), "the step must create needs-blueprint");
+  assert(/AskUserQuestion/.test(step), "the step must ask for consent via AskUserQuestion");
+});
+
 Deno.test("invariante: nenhuma skill ou agent instrui a criar labels", () => {
   for (const file of promptFiles) {
     for (const unit of citationUnits(read(file))) {
-      if (unit.includes("gh label create")) {
+      // Only /vetor:install may create the needs-blueprint label, and only with consent (#773).
+      const allowed = file === "skills/install/SKILL.md" &&
+        unit.includes("gh label create needs-blueprint");
+      if (unit.includes("gh label create") && !allowed) {
         assert(NEGATION.test(unit), `${file} cita gh label create fora de uma proibição: ${unit}`);
       }
     }
@@ -194,4 +208,39 @@ Deno.test("invariante: o retro do vetor-maintainer não depende de arquivos do p
     !/\.\.\/shared\/references|\$SKILL_DIR\/\.\.\/\.\./.test(retro),
     "retro deve ser autossuficiente",
   );
+});
+
+// Issue #715: o coordinator aplica o mapa de ownership na Fase 2 e o relatório mede a precisão.
+Deno.test("invariante: coordinator chama plan-ownership na Fase 2 e o relatório registra a precisão", () => {
+  const pkg = bundle("coordinator");
+  for (
+    const needle of [
+      "plan-ownership.ts",
+      "ownership map unavailable",
+      "Merged with <slug> (owns: <file>)",
+      "Deferred to O_<i+1> (owns: <file> with <slug>)",
+      "same module as <slug>",
+      "files only (module-test-map.md missing)",
+      "resolution.actions",
+      "reapply the wave/dependency rule",
+    ]
+  ) assert(pkg.includes(needle), `faltou: ${needle}`);
+  assertMatch(pkg, /not yet dispatched/);
+  assertMatch(pkg, /N_rec[^\n]*recomputed/i);
+  const report = read("skills/shared/references/issue-coordinator-report.md");
+  assertMatch(report, /Ownership:/);
+  assert(report.includes("check-disjoint"));
+});
+
+// Issue #753: the English-only policy reaches the coordinator and the workers, which load the
+// root CLAUDE.md in every session, including worktrees (it is a tracked file).
+Deno.test("invariant: the root CLAUDE.md states the English-only policy and points to the wiki", () => {
+  const claude = read("CLAUDE.md");
+  assertMatch(claude, /English/);
+  assert(claude.includes("wiki/Desenvolvimento.md"), "missing pointer to wiki/Desenvolvimento.md");
+  for (const needle of ["commit messages", "pull requests", "code comments"]) {
+    assert(claude.includes(needle), `missing: ${needle}`);
+  }
+  // Loaded in every session: keep it short (budget, docs/skill-budget-baseline.md).
+  assert(claude.length < 1600, `CLAUDE.md has ${claude.length} characters`);
 });

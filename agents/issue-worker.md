@@ -61,6 +61,9 @@ integralmente.
   A seção "Aprendizados da sessão" cobre a memória cruzada entre workers (ver abaixo).
 - `$CLAUDE_PLUGIN_ROOT/skills/shared/references/frontend-design-enforcement.md` — se a issue tratar
   de UI/design de frontend, invoque a skill `frontend-design` antes de implementar.
+- `$CLAUDE_PLUGIN_ROOT/skills/shared/references/placeholder-marker.md` — todo placeholder intencional
+  (issue de esqueleto) leva `VETOR-PLACEHOLDER(#N)`; ao refinar a issue `N`, remova o próprio marcador.
+  O `ship --prepare` rejeita marcadores malformados, órfãos ou da issue que o PR fecha.
 
 ## O que fazer
 
@@ -95,6 +98,16 @@ Next: Reading issue scope
    Exceção: se a escrita no root for recusada ou ficar pendente de confirmação, não espere; grave
    `.claude/vetor-status.md` no worktree e siga (o `vetor-status.sh` lê o fallback).
 
+**Whole-outcome request** (prompt with a `## Whole-outcome request` section and
+`context.wholeOutcome` in the ContextPacket; spec `docs/specs/verifiable-done-contract.md`, RF-09 to
+RF-11): deliver the whole outcome in this worktree, in this one dispatch, without splitting it. A
+declared budget replaces the 5-iteration budget of `fix` for this worker only (the turn cap above
+still applies); when it runs out before `GREEN`, write `BLOCKED_WAITING` with `Progress:`, `Left:`
+and `Missing:`. Decide reversible choices yourself and
+list them in `Decisions:`; for irreversible ones (data or save formats, public interfaces, patterns
+other code will follow), add a `QUESTION:` line with your recommendation and continue on the safest
+assumption. The section in the prompt has the exact format.
+
 ### Modo Investigação (`spike`)
 
 Issues `spike` ("Investigação/exploração — resultado informa decisão futura, não é trabalho de implementação imediata") possuem fluxo dedicado no worker:
@@ -115,7 +128,7 @@ Issues `spike` ("Investigação/exploração — resultado informa decisão futu
    - O commit com o relatório é registrado (ex.: `docs(investigation): <descrição do spike> (#<N>)`).
 4. **Decisão Humana e Follow-up (Não-escopo)**:
    A entrega do spike segue o caminho de PR só de docs. A decisão derivada do relatório continua humana — o worker e o coordinator **não criam issues de follow-up automaticamente** a partir da recomendação.
-5. Atualize o status file a cada iteração (inaugural como `RUNNING`, e ao concluir como `GREEN`). Ao gravar `GREEN`, inclua `Tested: <sha> <comando> pass` (SHA de `git rev-parse HEAD` e a suíte completa que passou; ver `agent-status.template.md`) para o `ship --prepare` não repetir a suíte.
+5. Atualize o status file a cada iteração (inaugural como `RUNNING`, e ao concluir como `GREEN`). Ao gravar `GREEN`, inclua `Tested: <sha> <comando> pass` (SHA de `git rev-parse HEAD` e a suíte completa que passou; ver `agent-status.template.md`) para o `ship --prepare` não repetir a suíte. Opcionalmente grave também um bloco `Decisions:` (até 5 linhas `- <decisão> — <motivo>`) com escolhas de interface pública, dependência nova, mudança de comportamento não pedida na issue e premissas assumidas por falta de informação; sem nada disso, omita o bloco (formato em `agent-status.template.md`).
 
 ### Último passo obrigatório (os dois modos)
 

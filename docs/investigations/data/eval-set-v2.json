@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-11",
+  "note": "Fresh cases (not used in v1). select -> vet -> replay.",
+  "funnel": {
+    "minedCandidates": 246,
+    "passedStaticGuards": 8,
+    "passedManualVet": 6,
+    "usable": 3
+  },
+  "kept": [
+    "21316ce49f1c",
+    "2f7cc952ead4",
+    "68f94f7c4a7b"
+  ],
+  "dropped": {
+    "24e3364db99e": "hidden tests assert message substrings (static guard missed result!.includes(...))",
+    "aa1e4abf0699": "the test greps markdown documents for smell names; it checks text, not behavior",
+    "5c5b1f96170f": "runtime guard: hidden tests import names the issue does not state",
+    "97432bc00341": "runtime guard: hidden tests import names the issue does not state",
+    "48aa528ecb05": "the issue lists fix options \"a decidir\"; the hidden tests use a CLI interface (runCli with a worktree argument) the issue never specifies"
+  }
+}

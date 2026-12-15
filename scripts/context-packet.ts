@@ -15,6 +15,7 @@
 // `--worktree` é omitido no primeiro dispatch com `isolation: "worktree"`, quando o path ainda
 // não existe.
 //
+// Opcional: `--contract-spec <path>` adds `context.contract` (#729).
 // Opcional: `--micro-spec <path>` injeta a micro-spec JIT (issue #501) em `context.microSpec`.
 // Repo Map (issue #507, RF-04 de docs/specs/repo-map-ast-context-packet.md): com
 // `--repo-root <path>` o CLI gera o mapa escopado (módulo + arquivos-alvo do pacote) a partir desse
@@ -34,9 +35,11 @@ import {
   parseModuleTestMap,
   renderContextPacketPrompt,
   resolveModule,
+  VERIFY_RECIPE_PATH,
 } from "./lib/orchestrator/context-packet.ts";
 
 export { extractAcceptanceCriteria, extractTargetFiles, parseModuleTestMap, resolveModule };
+import { contractForIssue, parseContractEntries } from "./lib/orchestrator/interface-contract.ts";
 import { validateMicroSpec } from "./lib/orchestrator/micro-spec.ts";
 import { run } from "./lib/project.ts";
 import { buildRepoMap, isMappedSourcePath } from "./repo-map.ts";
@@ -115,6 +118,41 @@ export async function loadMicroSpec(args: string[]): Promise<string | undefined>
   return content;
 }
 
+// `--contract-spec <path>` (#729, RF-04): Spec with `## Interface Contract`; the packet gets the
+// entries this issue produces or consumes. Only passed when `interfaceContracts` is on.
+export async function loadContract(args: string[], issueNumber: number) {
+  const path = flagValue(args, "--contract-spec");
+  if (path === undefined) return undefined;
+  const markdown = await Deno.readTextFile(path).catch(() =>
+    fail(`could not read --contract-spec: ${path}`)
+  );
+  return contractForIssue(parseContractEntries(markdown), issueNumber);
+}
+
+// #788 (RF-07): the packet names the verify recipe only when the file exists in the repository.
+export function verifyRecipeIfPresent(repoRoot: string | undefined): string | undefined {
+  if (repoRoot === undefined) return undefined;
+  try {
+    return Deno.statSync(`${repoRoot}/${VERIFY_RECIPE_PATH}`).isFile
+      ? VERIFY_RECIPE_PATH
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Root from `--repo-root`, else from `--module-test-map` (`<root>/.claude/vetor/module-test-map.md`),
+// so the base dispatch command needs no extra flag.
+export function verifyRecipeFromArgs(args: string[]): string | undefined {
+  const explicit = flagValue(args, "--repo-root");
+  if (explicit !== undefined) return verifyRecipeIfPresent(explicit);
+  const mapPath = flagValue(args, "--module-test-map");
+  if (mapPath === undefined) return undefined;
+  return verifyRecipeIfPresent(
+    mapPath.replace(/\/?\.claude\/vetor\/module-test-map\.md$/, "") || "/",
+  );
+}
+
 // O mapa é um complemento: qualquer falha vira aviso em stderr e o pacote segue sem `repoMap`.
 export async function generateRepoMap(
   root: string,
@@ -174,6 +212,8 @@ if (import.meta.main) {
       moduleTestMap,
       microSpec: await loadMicroSpec(args),
       conventions: flagValue(args, "--conventions"),
+      contract: await loadContract(args, issue.number),
+      verifyRecipe: verifyRecipeFromArgs(args),
       targetFiles: flagValue(args, "--target-files")?.split(",").map((file) => file.trim())
         .filter(Boolean),
     };

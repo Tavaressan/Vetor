@@ -990,3 +990,1331 @@ Deno.test("check-disjoint sem argumentos suficientes sai com erro de uso — iss
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+// --- placeholder-scan (issue #707) ---------------------------------------------------------------
+// O estado das issues é injetado por um `gh` falso no PATH: `gh issue view N --json state -q .state`.
+
+const PH = "VETOR-PLACEHOLDER";
+
+function runPlaceholderScan(
+  repo: string,
+  states: Record<string, string> | null,
+  ...args: string[]
+): Promise<{ code: number; out: string; ghCalls: number }> {
+  return runPlaceholderScanWithEnv({}, repo, states, ...args);
+}
+
+async function runPlaceholderScanWithEnv(
+  extraEnv: Record<string, string>,
+  repo: string,
+  states: Record<string, string> | null,
+  ...args: string[]
+): Promise<{ code: number; out: string; ghCalls: number }> {
+  const bin = await Deno.makeTempDir();
+  try {
+    let path = Deno.env.get("PATH") ?? "";
+    if (states) {
+      const cases = Object.entries(states).map(([n, s]) => `${n}) echo ${s};;`).join("\n");
+      await Deno.writeTextFile(
+        `${bin}/gh`,
+        `#!/usr/bin/env bash\necho "$*" >> "${bin}/gh.log"\nn="$3"\ncase "$n" in\n${cases}\n99) echo "network down" >&2; exit 1;;\n*) echo "GraphQL: Could not resolve to an issue" >&2; exit 1;;\nesac\n`,
+      );
+      await Deno.chmod(`${bin}/gh`, 0o755);
+      path = `${bin}:${path}`;
+    } else {
+      // Sem gh: PATH só com symlinks dos utilitários necessários.
+      for (
+        const t of [
+          "git",
+          "bash",
+          "awk",
+          "sed",
+          "grep",
+          "sort",
+          "cat",
+          "tr",
+          "head",
+          "env",
+          "dirname",
+          "basename",
+        ]
+      ) {
+        const w = await new Deno.Command("bash", {
+          args: ["-c", `command -v ${t}`],
+          stdout: "piped",
+        })
+          .output();
+        const p = new TextDecoder().decode(w.stdout).trim();
+        if (p) await Deno.symlink(p, `${bin}/${t}`).catch(() => {});
+      }
+      path = bin;
+    }
+    const out = await new Deno.Command("bash", {
+      args: [SCRIPT, "placeholder-scan", "main", ...args],
+      cwd: repo,
+      env: { ...extraEnv, PATH: path },
+      clearEnv: true,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    const log = await Deno.readTextFile(`${bin}/gh.log`).catch(() => "");
+    return {
+      code: out.code,
+      out: dec.decode(out.stderr) + dec.decode(out.stdout),
+      ghCalls: log.split("\n").filter(Boolean).length,
+    };
+  } finally {
+    await Deno.remove(bin, { recursive: true });
+  }
+}
+
+async function phRepo(added: string, base = "export const a = 1;\n"): Promise<string> {
+  const repo = await makeRepo();
+  await Deno.writeTextFile(`${repo}/app.ts`, base);
+  await git(["add", "app.ts"], repo);
+  await git(["commit", "-q", "-m", "initial"], repo);
+  await Deno.writeTextFile(`${repo}/app.ts`, base + added);
+  return repo;
+}
+
+Deno.test("placeholder-scan rejeita marcador malformado, mesmo sem gh — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}\n`);
+  try {
+    const r = await runPlaceholderScan(repo, null);
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "app.ts:2 malformed marker");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita issue inexistente — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#50) texto\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "app.ts:2");
+    assertStringIncludes(r.out, "issue #50 does not exist");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita issue fechada — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "issue #13 is closed");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita marcador de issue que o PR fecha, mesmo fora do diff — issue #707", async () => {
+  const repo = await phRepo("export const b = 2;\n", `// ${PH}(#12)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "app.ts:1");
+    assertStringIncludes(r.out, "marker for issue #12, which this PR closes");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan aceita issue aberta não relacionada — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13) descrição\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN", "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan sem gh pula estado com aviso e checa só a forma — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, null);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "WARNING: gh unavailable");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan com falha de rede pula estado com aviso — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#99)\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN" });
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "WARNING:");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan consulta o gh no máximo uma vez por issue distinta — issue #707", async () => {
+  const repo = await phRepo(`// ${PH}(#13) a\n// ${PH}(#13) b\n// ${PH}(#14) c\n// ${PH}(#13) d\n`);
+  try {
+    const r = await runPlaceholderScan(repo, { "13": "OPEN", "14": "OPEN" });
+    assertEquals(r.code, 0, r.out);
+    assertEquals(r.ghCalls, 2, "2 issues distintas => 2 consultas");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan rejeita marcador real em docs/specs/outra.md e em opencode/ — issue #707", async () => {
+  const repo = await phRepo("");
+  try {
+    for (const f of ["docs/specs/outra.md", "opencode/x.md", ".opencode/y.md"]) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "-N", "."], repo);
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "docs/specs/outra.md:1");
+    assertStringIncludes(r.out, "opencode/x.md:1");
+    assertStringIncludes(r.out, ".opencode/y.md:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan reporta caminho com ':' sem truncar — issue #707", async () => {
+  const repo = await phRepo("export const b = 2;\n", "");
+  try {
+    await Deno.writeTextFile(`${repo}/a:b.ts`, `// ${PH}(#12)\n`);
+    await git(["add", "a:b.ts"], repo);
+    const r = await runPlaceholderScan(repo, { "12": "OPEN" }, "--closes", "12");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "a:b.ts:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+// --- placeholder-scan is independent of diff.mnemonicPrefix / diff.noprefix (issue #752) ----------
+// The git diff prefix is user-configurable; the scan must give the same result with any of them.
+// Config injected via GIT_CONFIG_COUNT/KEY_n/VALUE_n.
+
+const DIFF_PREFIX_CONFIGS: Array<[string, Record<string, string>]> = [
+  [
+    "mnemonicPrefix",
+    { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "diff.mnemonicPrefix", GIT_CONFIG_VALUE_0: "true" },
+  ],
+  [
+    "noprefix",
+    { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "diff.noprefix", GIT_CONFIG_VALUE_0: "true" },
+  ],
+];
+
+for (const [label, gitEnv] of DIFF_PREFIX_CONFIGS) {
+  Deno.test(`placeholder-scan rejects malformed marker with diff.${label} — issue #752`, async () => {
+    const repo = await phRepo(`// ${PH}(13)\n`);
+    try {
+      const r = await runPlaceholderScanWithEnv(gitEnv, repo, null);
+      assertEquals(r.code, 1, r.out);
+      assertStringIncludes(r.out, "app.ts:2");
+      assertStringIncludes(r.out, "(13)");
+    } finally {
+      await Deno.remove(repo, { recursive: true });
+    }
+  });
+
+  Deno.test(`placeholder-scan rejects marker without number with diff.${label} — issue #752`, async () => {
+    const repo = await phRepo(`// ${PH}\n`);
+    try {
+      const r = await runPlaceholderScanWithEnv(gitEnv, repo, null);
+      assertEquals(r.code, 1, r.out);
+      assertStringIncludes(r.out, "app.ts:2");
+    } finally {
+      await Deno.remove(repo, { recursive: true });
+    }
+  });
+
+  Deno.test(`placeholder-scan rejects marker with non-numeric number with diff.${label} — issue #752`, async () => {
+    const repo = await phRepo(`// ${PH}(#abc)\n`);
+    try {
+      const r = await runPlaceholderScanWithEnv(gitEnv, repo, null);
+      assertEquals(r.code, 1, r.out);
+      assertStringIncludes(r.out, "app.ts:2");
+    } finally {
+      await Deno.remove(repo, { recursive: true });
+    }
+  });
+
+  Deno.test(`placeholder-scan rejects closed issue with diff.${label} — issue #752`, async () => {
+    const repo = await phRepo(`// ${PH}(#13)\n`);
+    try {
+      const r = await runPlaceholderScanWithEnv(gitEnv, repo, { "13": "CLOSED" });
+      assertEquals(r.code, 1, r.out);
+      assertStringIncludes(r.out, "app.ts:2");
+      assertStringIncludes(r.out, "#13");
+    } finally {
+      await Deno.remove(repo, { recursive: true });
+    }
+  });
+
+  Deno.test(`placeholder-scan rejects nonexistent issue with diff.${label} — issue #752`, async () => {
+    const repo = await phRepo(`// ${PH}(#50)\n`);
+    try {
+      const r = await runPlaceholderScanWithEnv(gitEnv, repo, { "13": "OPEN" });
+      assertEquals(r.code, 1, r.out);
+      assertStringIncludes(r.out, "app.ts:2");
+    } finally {
+      await Deno.remove(repo, { recursive: true });
+    }
+  });
+
+  Deno.test(`placeholder-scan accepts valid marker of open issue with diff.${label} — issue #752`, async () => {
+    const repo = await phRepo(`// ${PH}(#13) descrição\n`);
+    try {
+      const r = await runPlaceholderScanWithEnv(gitEnv, repo, { "13": "OPEN" });
+      assertEquals(r.code, 0, r.out);
+    } finally {
+      await Deno.remove(repo, { recursive: true });
+    }
+  });
+}
+
+Deno.test("placeholder-scan reports malformed marker in quoted non-ASCII path as <unknown file> — issue #752", async () => {
+  const repo = await phRepo("export const b = 2;\n", "");
+  try {
+    // With default core.quotePath, git emits `+++ "b/\303\251.ts"`, which no `+++ b/` rule matches.
+    await Deno.writeTextFile(`${repo}/\u00e9.ts`, `// ${PH}\n`);
+    await git(["add", "--", "\u00e9.ts"], repo);
+    const r = await runPlaceholderScan(repo, null);
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "<unknown file>:1");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+// --- placeholder-list: exclusões compartilhadas com placeholder-scan (issue #713) -----------------
+
+Deno.test("placeholder-list omite arquivos excluídos e lista marcador em arquivo comum — issue #713", async () => {
+  const repo = await phRepo("");
+  try {
+    const excluded = [
+      "skills/shared/references/placeholder-marker.md",
+      "scripts/tests/guardian-audit_test.ts",
+      "docs/specs/skeleton-first-tracked-placeholders.md",
+    ];
+    for (const f of [...excluded, "docs/specs/outra.md"]) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "."], repo);
+    const o = await new Deno.Command("bash", {
+      args: [SCRIPT, "placeholder-list"],
+      cwd: repo,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const out = new TextDecoder().decode(o.stdout);
+    assertEquals(o.code, 0, new TextDecoder().decode(o.stderr));
+    assertStringIncludes(out, "docs/specs/outra.md\t1\t13");
+    for (const f of excluded) {
+      assertEquals(out.includes(f), false, `${f} deveria estar excluído:\n${out}`);
+    }
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("placeholder-scan não reprova marcador real em arquivo excluído — issue #713", async () => {
+  const repo = await phRepo("");
+  try {
+    for (
+      const f of [
+        "skills/shared/references/placeholder-marker.md",
+        "scripts/tests/guardian-audit_test.ts",
+      ]
+    ) {
+      await Deno.mkdir(`${repo}/${f.substring(0, f.lastIndexOf("/"))}`, { recursive: true });
+      await Deno.writeTextFile(`${repo}/${f}`, `${PH}(#13) pendente\n`);
+    }
+    await git(["add", "-N", "."], repo);
+    const r = await runPlaceholderScan(repo, { "13": "CLOSED" }, "--closes", "13");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+// --- decisions: bloco `Decisions:` do status file GREEN (issue #712, RF-03) ---
+
+async function runDecisions(
+  status: string | null,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const dir = await Deno.makeTempDir();
+  try {
+    const file = `${dir}/status.md`;
+    if (status !== null) await Deno.writeTextFile(file, status);
+    const out = await new Deno.Command("bash", {
+      args: [SCRIPT, "decisions", file],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const dec = new TextDecoder();
+    return { code: out.code, stdout: dec.decode(out.stdout), stderr: dec.decode(out.stderr) };
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("decisions: bloco presente é copiado e termina no fim do bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\nTested: abc1234 deno task test pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "- Nova flag --x — o CLI precisa dela\n- Dep jsr:foo — parser\n");
+  assertEquals(r.stderr, "");
+});
+
+Deno.test("decisions: bloco ou arquivo ausente não falha nem imprime", async () => {
+  for (const s of ["Status: GREEN\nTested: abc1234 x pass\n", null]) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco vazio ou genérico não é copiado", async () => {
+  for (
+    const s of [
+      "Status: GREEN\nDecisions:\nTested: a pass\n",
+      "Status: GREEN\nDecisions:\n- Followed the issue — as asked\n",
+      "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n",
+    ]
+  ) {
+    const r = await runDecisions(s);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+  }
+});
+
+Deno.test("decisions: bloco malformado é ignorado com aviso", async () => {
+  for (
+    const body of [
+      "- sem separador de motivo\n",
+      "- a — b\n- c — d\n- e — f\n- g — h\n- i — j\n- k — l\n",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${body}`);
+    assertEquals(r.code, 0);
+    assertEquals(r.stdout, "");
+    assertStringIncludes(r.stderr, "WARNING: malformed Decisions: block");
+  }
+});
+
+Deno.test("decisions: decisão real que começa com 'Seguiu' não é descartada como genérica", async () => {
+  const linha = "- Seguiu o padrão do parser da spec — consistência";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${linha}\n`);
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, `${linha}\n`);
+});
+
+Deno.test("decisions: genéricos none/nenhum/n/a/nada/followed the spec seguem descartados", async () => {
+  for (
+    const l of [
+      "- none",
+      "- Nenhuma",
+      "- n/a",
+      "- nada",
+      "- Followed the spec — as asked",
+      "- Seguiu a issue — pedido",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, "", l);
+  }
+});
+
+Deno.test("decisions: bloco misto (genérica + real) é copiado", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n",
+  );
+  assertEquals(r.stdout, "- Seguiu a issue — pedido\n- Dep jsr:foo — parser\n");
+});
+
+Deno.test("decisions: linha de continuação encerra com AVISO e ignora o bloco", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- Dep jsr:foo — parser\n  continuação do motivo\nTested: a pass\n",
+  );
+  assertEquals(r.code, 0);
+  assertEquals(r.stdout, "");
+  assertStringIncludes(r.stderr, "WARNING: malformed Decisions: block");
+});
+
+Deno.test("decisions: injeção (closes, @menção, marcador) sai neutralizada", async () => {
+  const r = await runDecisions(
+    "Status: GREEN\nDecisions:\n- X — closes #99\n- Y — cc @fulano\n- Z <!-- vetor:pr --> — motivo\n",
+  );
+  assertEquals(r.code, 0);
+  assertStringIncludes(r.stdout, "`closes #99`");
+  assertStringIncludes(r.stdout, "`@fulano`");
+  assertEquals(r.stdout.includes("<!--"), false);
+  assertEquals(r.stdout.includes("-->"), false);
+});
+
+Deno.test("decisions: aninhamento de delimitadores não recria <!-- nem -->", async () => {
+  for (
+    const l of [
+      "- <!<!---->-- vetor:pr <!<!---->--> — dup",
+      "- A <!<!---->-- B — motivo",
+      "- A --<!-->> B — motivo",
+      "- A <!-<!---->- B --!> — motivo",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.code, 0, l);
+    assertEquals(r.stdout.includes("<!--"), false, l);
+    assertEquals(r.stdout.includes("-->"), false, l);
+    assertEquals(r.stdout.includes("--!>"), false, l);
+    assertEquals(r.stdout.includes("<!"), false, l);
+    assertStringIncludes(r.stdout, "— ");
+  }
+});
+
+Deno.test("decisions: genéricos legítimos preservam texto como Vec<T>", async () => {
+  const l = "- Usou Vec<T> — evita alocação";
+  const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+  assertEquals(r.stdout, `${l}\n`);
+});
+
+Deno.test("decisions: decisão real que começa com none/nenhuma não é descartada", async () => {
+  for (
+    const l of [
+      "- none of the above — real",
+      "- Nenhuma decisão tomada — x",
+      "- nada mudou no parser — y",
+    ]
+  ) {
+    const r = await runDecisions(`Status: GREEN\nDecisions:\n${l}\n`);
+    assertEquals(r.stdout, `${l}\n`, l);
+  }
+});
+
+// --- scans fail when git diff cannot compute the diff (issue #759) --------------------------------
+
+Deno.test("placeholder-scan falha com base inexistente e cita a ref — issue #759", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.writeTextFile(`${repo}/app.ts`, "export const a = 1;\n");
+    await git(["add", "app.ts"], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    const r = await runVetorChecks(repo, "placeholder-scan", "no-such-base");
+    assertEquals(r.code, 1, r.stderr);
+    assertStringIncludes(r.stderr, "FAILED:");
+    assertStringIncludes(r.stderr, "no-such-base");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("debug-scan falha com base inexistente e cita a ref — issue #759", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.writeTextFile(`${repo}/app.ts`, "export const a = 1;\n");
+    await git(["add", "app.ts"], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    const r = await runVetorChecks(repo, "debug-scan", "no-such-base");
+    assertEquals(r.code, 1, r.stderr);
+    assertStringIncludes(r.stderr, "FAILED:");
+    assertStringIncludes(r.stderr, "no-such-base");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan fails when a pre-existing test assertion is modified", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 99);\n});\n',
+    );
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1);
+    assertStringIncludes(result.stderr, "tests/app_test.ts");
+    assertStringIncludes(
+      result.stderr,
+      "pre-existing test/assertion changes require human approval",
+    );
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan fails when a pre-existing test is deleted", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(`${repo}/tests/app_test.ts`, "");
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1);
+    assertStringIncludes(result.stderr, "tests/app_test.ts");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan passes when only new tests are added", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n\nDeno.test("subtracts", () => {\n  assertEquals(sub(3, 1), 2);\n});\n',
+    );
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "NO_JUDGE_CHANGES");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan passes when the judge change is approved in the status file", async () => {
+  const repo = await makeRepo();
+  try {
+    await Deno.mkdir(`${repo}/tests`, { recursive: true });
+    await Deno.mkdir(`${repo}/.claude/vetor/status`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n',
+    );
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "initial"], repo);
+    await Deno.writeTextFile(
+      `${repo}/tests/app_test.ts`,
+      'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 99);\n});\n',
+    );
+    await Deno.writeTextFile(
+      `${repo}/.claude/vetor/status/feat-x.md`,
+      "# Agent Status — feat/x\nStatus: RUNNING\n" +
+        "Judge changes approved: tests/app_test.ts (decision dec-issue-1)\n",
+    );
+
+    const result = await runVetorChecks(
+      repo,
+      "judge-scan",
+      "main",
+      ".claude/vetor/status/feat-x.md",
+    );
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "JUDGE_CHANGES_APPROVED");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+/** Commits `base` files on main, then applies `change` and commits it on top (judge-scan helper). */
+async function judgeRepo(
+  base: Record<string, string | Uint8Array>,
+  change: (repo: string) => Promise<void>,
+): Promise<string> {
+  const repo = await makeRepo();
+  for (const [path, content] of Object.entries(base)) {
+    await Deno.mkdir(`${repo}/${path}`.replace(/\/[^/]+$/, ""), { recursive: true });
+    if (typeof content === "string") await Deno.writeTextFile(`${repo}/${path}`, content);
+    else await Deno.writeFile(`${repo}/${path}`, content);
+  }
+  await git(["add", "."], repo);
+  await git(["commit", "-q", "-m", "initial"], repo);
+  await git(["checkout", "-q", "-b", "feat/x"], repo);
+  await change(repo);
+  await git(["add", "-A"], repo);
+  await git(["commit", "-q", "--allow-empty", "-m", "change"], repo);
+  return repo;
+}
+
+const ADD_TEST = 'Deno.test("adds", () => {\n  assertEquals(add(1, 2), 3);\n});\n';
+
+Deno.test("judge-scan flags a removed SQL line starting with '-- ' in a test file", async () => {
+  const repo = await judgeRepo(
+    { "tests/schema_test.sql": "-- assert: users.id is not null\nSELECT 1;\n" },
+    (repo) => Deno.writeTextFile(`${repo}/tests/schema_test.sql`, "SELECT 1;\n"),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/schema_test.sql: -- assert: users.id is not null");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan keeps flagging removals after an added line starting with '++ '", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": "a();\nb();\nc();\n  assertEquals(add(1, 2), 3);\ndone();\n" },
+    (repo) =>
+      Deno.writeTextFile(`${repo}/tests/app_test.ts`, "a();\n++ counter;\nb();\nc();\ndone();\n"),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/app_test.ts:   assertEquals(add(1, 2), 3);");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags a pure rename out of a test path", async () => {
+  const repo = await judgeRepo(
+    { "tests/c_test.ts": ADD_TEST },
+    (repo) => git(["mv", "tests/c_test.ts", "helper.ts"], repo).then(() => {}),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/c_test.ts: (test file renamed to helper.ts)");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags removed assertions in a rename with edits into a non-test path", async () => {
+  const body = Array.from({ length: 10 }, (_, i) => `export const v${i} = ${i};`).join("\n");
+  const repo = await judgeRepo(
+    { "tests/c_test.ts": `${body}\n  assertEquals(v1, 1);\n` },
+    async (repo) => {
+      await git(["mv", "tests/c_test.ts", "helper.ts"], repo);
+      await Deno.writeTextFile(`${repo}/helper.ts`, `${body}\n`);
+    },
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/c_test.ts:   assertEquals(v1, 1);");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags a modified binary test file", async () => {
+  const repo = await judgeRepo(
+    { "tests/__snapshots__/logo.png": new Uint8Array([0, 1, 2, 3, 0]) },
+    (repo) => Deno.writeFile(`${repo}/tests/__snapshots__/logo.png`, new Uint8Array([0, 9, 9, 0])),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/__snapshots__/logo.png: (binary test file changed)");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan flags deleted binary and empty test files", async () => {
+  const repo = await judgeRepo(
+    { "tests/__snapshots__/logo.png": new Uint8Array([0, 1, 2, 0]), "tests/empty_test.ts": "" },
+    async (repo) => {
+      await Deno.remove(`${repo}/tests/__snapshots__/logo.png`);
+      await Deno.remove(`${repo}/tests/empty_test.ts`);
+    },
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "tests/__snapshots__/logo.png: (test file deleted)");
+    assertStringIncludes(result.stderr, "tests/empty_test.ts: (test file deleted)");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan rejects approvals the worker wrote itself in the status file", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": ADD_TEST },
+    (repo) => Deno.writeTextFile(`${repo}/tests/app_test.ts`, ADD_TEST.replace("3);", "99);")),
+  );
+  try {
+    await Deno.mkdir(`${repo}/.claude/vetor/status`, { recursive: true });
+    await Deno.writeTextFile(
+      `${repo}/.claude/vetor/status/feat-x.md`,
+      "# Agent Status — feat/x\nStatus: GREEN\n" +
+        "Allowed judge changes: tests/app_test.ts\n" +
+        "Judge changes approved: tests/app_test.ts\n" +
+        "Judge changes approved: *\n",
+    );
+    const result = await runVetorChecks(
+      repo,
+      "judge-scan",
+      "main",
+      ".claude/vetor/status/feat-x.md",
+    );
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, "require human approval");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan accepts a prior approval passed from the issue body", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": ADD_TEST },
+    (repo) => Deno.writeTextFile(`${repo}/tests/app_test.ts`, ADD_TEST.replace("3);", "99);")),
+  );
+  try {
+    const result = await runVetorChecks(repo, "judge-scan", "main", "", " tests/app_test.ts");
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "JUDGE_CHANGES_APPROVED: tests/app_test.ts");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test("judge-scan ignores tests added to the base after the branch point", async () => {
+  const repo = await judgeRepo(
+    { "tests/app_test.ts": ADD_TEST },
+    (repo) => Deno.writeTextFile(`${repo}/src.ts`, "export const x = 1;\n"),
+  );
+  try {
+    await git(["checkout", "-q", "main"], repo);
+    await Deno.writeTextFile(`${repo}/tests/later_test.ts`, ADD_TEST);
+    await git(["add", "."], repo);
+    await git(["commit", "-q", "-m", "later test on main"], repo);
+    await git(["checkout", "-q", "feat/x"], repo);
+
+    const result = await runVetorChecks(repo, "judge-scan", "main");
+    assertEquals(result.code, 0, result.stderr);
+    assertStringIncludes(result.stderr, "NO_JUDGE_CHANGES");
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+// --- Done contract gate (RF-03, RF-04 of docs/specs/verifiable-done-contract.md, issue #787) ----
+// Issue bodies come from a fake `gh` in PATH: `gh issue view N --json body -q .body` prints the
+// file `<bin>/body-N.md`, and fails when there is none.
+
+const CONTRACT_BODY = [
+  "## Description",
+  "Speed up checkout.",
+  "",
+  "## Done contract",
+  "Goal: checkout p95 under 2 s",
+  "Must not change: src/payments/** ; payments API responses",
+  "Evidence: before/after p95 timings",
+  "Allowed judge changes: (none)",
+  "",
+].join("\n");
+
+const CONTRACT_EVIDENCE = [
+  "Evidence:",
+  "- before/after p95 timings: 3.4 s -> 1.7 s",
+  "- payments API responses: deno test tests/payments_test.ts pass",
+].join("\n");
+
+async function fakeGhBin(bodies: Record<number, string>): Promise<string> {
+  const bin = await Deno.makeTempDir();
+  for (const [n, body] of Object.entries(bodies)) {
+    await Deno.writeTextFile(`${bin}/body-${n}.md`, body);
+  }
+  await Deno.writeTextFile(
+    `${bin}/gh`,
+    `#!/usr/bin/env bash\n[ "$1 $2" = "issue view" ] || exit 1\nf="${bin}/body-$3.md"\n[ -f "$f" ] || { echo "GraphQL: Could not resolve to an issue" >&2; exit 1; }\ncat "$f"\n`,
+  );
+  await Deno.chmod(`${bin}/gh`, 0o755);
+  return bin;
+}
+
+async function runChecksWithGh(
+  bin: string,
+  cwd: string,
+  ...args: string[]
+): Promise<{ code: number; out: string }> {
+  const out = await new Deno.Command("bash", {
+    args: [SCRIPT, ...args],
+    cwd,
+    env: { PATH: `${bin}:${Deno.env.get("PATH") ?? ""}` },
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  const dec = new TextDecoder();
+  return { code: out.code, out: dec.decode(out.stderr) + dec.decode(out.stdout) };
+}
+
+/** Root repo with a linked worktree on `branch` and a GREEN status file with `extra` lines. */
+async function contractWorktree(
+  branch: string,
+  extra: string,
+): Promise<{ root: string; worktree: string; statusFile: string }> {
+  const root = await makeRepo();
+  await git(["commit", "-q", "--allow-empty", "-m", "init"], root);
+  const worktree = `${root}/.claude/worktrees/${branch.replaceAll("/", "-")}`;
+  await git(["worktree", "add", "-q", "-b", branch, worktree], root);
+  const statusFile = `${root}/.claude/vetor/status/${branch.replaceAll("/", "-")}.md`;
+  await Deno.mkdir(`${root}/.claude/vetor/status`, { recursive: true });
+  await Deno.writeTextFile(
+    statusFile,
+    `# Agent Status — ${branch}\nStatus: GREEN\nIteration: 1/5 (Issue #41)\n` +
+      `Tested: abc1234 deno task test pass\n${extra}`,
+  );
+  return { root, worktree, statusFile };
+}
+
+Deno.test("verify-status rejects GREEN when the done contract requests evidence and there is no Evidence: block", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree } = await contractWorktree("perf/41-checkout", "");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "verify-status");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "Evidence:");
+    assertStringIncludes(r.out, "before/after p95 timings");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("verify-status rejects GREEN when an evidence item is listed as missing", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree } = await contractWorktree(
+    "perf/41-checkout",
+    CONTRACT_EVIDENCE.replace("3.4 s -> 1.7 s", "missing (no device)") + "\n",
+  );
+  try {
+    const r = await runChecksWithGh(bin, worktree, "verify-status");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "missing");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("verify-status accepts GREEN when every evidence item and protected behavior has a line", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree } = await contractWorktree("perf/41-checkout", CONTRACT_EVIDENCE + "\n");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "verify-status");
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "GREEN");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("verify-status without a done contract accepts GREEN as today (RNF-03)", async () => {
+  const bin = await fakeGhBin({ 41: "## Description\nNo contract here.\n" });
+  const { root, worktree } = await contractWorktree("perf/41-checkout", "");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "verify-status");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("verify-status does not require evidence for BLOCKED_WAITING", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    await Deno.writeTextFile(statusFile, "Status: BLOCKED_WAITING\nIteration: 1/5 (Issue #41)\n");
+    const r = await runChecksWithGh(bin, worktree, "verify-status");
+    assertEquals(r.code, 0, r.out);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate fails naming the protected path the diff touches", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree, statusFile } = await contractWorktree(
+    "perf/41-checkout",
+    CONTRACT_EVIDENCE + "\n",
+  );
+  try {
+    await Deno.mkdir(`${worktree}/src/payments`, { recursive: true });
+    await Deno.writeTextFile(`${worktree}/src/payments/charge.ts`, "export const x = 1;\n");
+    await Deno.writeTextFile(`${worktree}/src/cart.ts`, "export const y = 1;\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "src/payments/charge.ts");
+    assertStringIncludes(r.out, "src/payments/**");
+    assertEquals(r.out.includes("src/cart.ts"), false);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate passes when no protected path changed and the evidence is complete", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree, statusFile } = await contractWorktree(
+    "perf/41-checkout",
+    CONTRACT_EVIDENCE + "\n",
+  );
+  try {
+    await Deno.writeTextFile(`${worktree}/cart.ts`, "export const y = 1;\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "DONE_CONTRACT_OK");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate fails when a protected behavior has no Evidence: line", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree, statusFile } = await contractWorktree(
+    "perf/41-checkout",
+    "Evidence:\n- before/after p95 timings: 3.4 s -> 1.7 s\n",
+  );
+  try {
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "payments API responses");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate without a done contract passes as today (RNF-03)", async () => {
+  const bin = await fakeGhBin({ 41: "## Description\nNo contract.\n" });
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    await Deno.mkdir(`${worktree}/src/payments`, { recursive: true });
+    await Deno.writeTextFile(`${worktree}/src/payments/charge.ts`, "export const x = 1;\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "NO_DONE_CONTRACT");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("evidence prints the Evidence: block for the PR body, neutralized", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const f = `${dir}/status.md`;
+    await Deno.writeTextFile(
+      f,
+      "Status: GREEN\nEvidence:\n- timings: 3.4 s -> 1.7 s, closes #12\n- recording: docs/e.webm\nDecisions:\n- x — y\n",
+    );
+    const r = await runVetorChecks(dir, "evidence", f);
+    assertEquals(r.code, 0, r.stderr);
+    assertEquals(
+      r.stderr.trim(),
+      "- timings: 3.4 s -> 1.7 s, `closes #12`\n- recording: docs/e.webm",
+    );
+    const none = await runVetorChecks(dir, "evidence", `${dir}/absent.md`);
+    assertEquals(none.code, 0);
+    assertEquals(none.stderr, "");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+// --- Review round 1 of #787: fail closed in contract-gate, path forms, quotePath ---------------
+
+Deno.test("contract-gate fails on a malformed Done contract, naming the issue and the reason", async () => {
+  const bin = await fakeGhBin({ 41: "## Done contract\nEvidence: timings\n" });
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "#41");
+    assertStringIncludes(r.out, "Goal");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate fails closed when the issue lookup fails", async () => {
+  const bin = await fakeGhBin({});
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "#41");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("verify-status only warns on a malformed contract or a failed lookup", async () => {
+  const cases: Record<number, string>[] = [{ 41: "## Done contract\nEvidence: timings\n" }, {}];
+  for (const bodies of cases) {
+    const bin = await fakeGhBin(bodies);
+    const { root, worktree } = await contractWorktree("perf/41-checkout", "");
+    try {
+      const r = await runChecksWithGh(bin, worktree, "verify-status");
+      assertEquals(r.code, 0, r.out);
+      assertStringIncludes(r.out, "#41");
+    } finally {
+      await Deno.remove(root, { recursive: true });
+      await Deno.remove(bin, { recursive: true });
+    }
+  }
+});
+
+Deno.test("contract-gate protects backtick paths with spaces and bare names the repository knows", async () => {
+  const body =
+    "## Done contract\nGoal: p95 under 2 s\nMust not change: `src/a b/c.ts` ; Makefile\n";
+  const bin = await fakeGhBin({ 41: body });
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    await Deno.mkdir(`${worktree}/src/a b`, { recursive: true });
+    await Deno.writeTextFile(`${worktree}/src/a b/c.ts`, "export const x = 1;\n");
+    await Deno.writeTextFile(`${worktree}/Makefile`, "all:\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "protected path changed: src/a b/c.ts");
+    assertStringIncludes(r.out, "protected path changed: Makefile");
+    assertEquals(r.out.includes("no Evidence:"), false, r.out);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate names a non-ASCII protected path unquoted", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree, statusFile } = await contractWorktree(
+    "perf/41-checkout",
+    CONTRACT_EVIDENCE + "\n",
+  );
+  try {
+    await Deno.mkdir(`${worktree}/src/payments`, { recursive: true });
+    await Deno.writeTextFile(`${worktree}/src/payments/ação.ts`, "export const x = 1;\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "src/payments/ação.ts");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+// draft-inspect (RF-08): reflow outside the formatter scope, writes outside the worktree
+async function makeDraftFixture() {
+  const worktree = await makeRepo();
+  const root = await makeRepo();
+  await Deno.writeTextFile(
+    `${worktree}/deno.json`,
+    JSON.stringify({ fmt: { include: ["scripts/"] } }),
+  );
+  await Deno.mkdir(`${worktree}/scripts`);
+  await Deno.mkdir(`${worktree}/skills`);
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 1;\n");
+  await Deno.writeTextFile(`${worktree}/skills/doc.md`, "one two three\nfour five six\n");
+  await git(["add", "."], worktree);
+  await git(["commit", "-q", "-m", "base"], worktree);
+  await Deno.writeTextFile(`${root}/README.md`, "root\n");
+  await git(["add", "."], root);
+  await git(["commit", "-q", "-m", "root"], root);
+  const beforeFile = `${worktree}.before`;
+  const snap = await runVetorChecks(worktree, "draft-inspect", "snapshot-root", root);
+  await Deno.writeTextFile(beforeFile, snap.stderr);
+  return { worktree, root, beforeFile };
+}
+
+Deno.test("draft-inspect removes a reflow-only hunk outside the formatter scope", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  await Deno.writeTextFile(`${worktree}/skills/doc.md`, "one two\nthree four five\nsix\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stderr, "REFLOW removed (outside formatter scope): skills/doc.md");
+  assertEquals(
+    await Deno.readTextFile(`${worktree}/skills/doc.md`),
+    "one two three\nfour five six\n",
+  );
+  assertEquals(await Deno.readTextFile(`${worktree}/scripts/a.ts`), "export const a = 2;\n");
+});
+
+Deno.test("draft-inspect rejects a file written outside the worktree", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  await Deno.writeTextFile(`${root}/stray.txt`, "leak\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 1);
+  assertStringIncludes(result.stderr, "files written outside the worktree");
+  assertStringIncludes(result.stderr, "stray.txt");
+});
+
+Deno.test("draft-inspect accepts a clean draft", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stderr, "CLEAN");
+});
+
+// draft-inspect round 2: real exit codes, whitespace-sensitive files, root hash snapshot
+async function runChecksRaw(cwd: string, ...args: string[]) {
+  const out = await new Deno.Command("bash", {
+    args: [SCRIPT, ...args],
+    cwd,
+    stdout: "piped",
+    stderr: "piped",
+  })
+    .output();
+  return {
+    code: out.code,
+    stdout: new TextDecoder().decode(out.stdout),
+    stderr: new TextDecoder().decode(out.stderr),
+  };
+}
+
+async function makeInspectFixture(
+  files: Record<string, string>,
+  denoJson: string = JSON.stringify({ fmt: { include: ["scripts/"] } }),
+) {
+  const worktree = await makeRepo();
+  const root = await makeRepo();
+  await Deno.writeTextFile(`${worktree}/deno.json`, denoJson);
+  await Deno.mkdir(`${worktree}/scripts`);
+  await Deno.mkdir(`${worktree}/skills`);
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 1;\n");
+  for (const [name, text] of Object.entries(files)) {
+    await Deno.writeTextFile(`${worktree}/${name}`, text);
+  }
+  await git(["add", "."], worktree);
+  await git(["commit", "-q", "-m", "base"], worktree);
+  await Deno.writeTextFile(`${root}/README.md`, "root\n");
+  await git(["add", "."], root);
+  await git(["commit", "-q", "-m", "root"], root);
+  const beforeFile = `${worktree}.before`;
+  await Deno.writeTextFile(
+    beforeFile,
+    (await runChecksRaw(worktree, "draft-inspect", "snapshot-root", root)).stdout,
+  );
+  const inspect = () => runChecksRaw(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  return { worktree, root, beforeFile, inspect };
+}
+
+Deno.test("draft-inspect keeps 'a b' -> 'ab' (word boundary is semantic)", async () => {
+  const f = await makeInspectFixture({ "skills/x.md": "a b\n" });
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, "ab\n");
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), "ab\n");
+});
+
+Deno.test("draft-inspect keeps a changed Markdown code-block indent", async () => {
+  const base = "intro\n\n```yaml\nk:\n  v: 1\n```\n";
+  const f = await makeInspectFixture({ "skills/x.md": base });
+  const edited = "intro\n\n```yaml\nk:\n    v: 1\n```\n";
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, edited);
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), edited);
+});
+
+Deno.test("draft-inspect keeps a YAML indent change", async () => {
+  const f = await makeInspectFixture({ "skills/x.yml": "k:\n  v: 1\n" });
+  await Deno.writeTextFile(`${f.worktree}/skills/x.yml`, "k:\n    v: 1\n");
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.yml`), "k:\n    v: 1\n");
+});
+
+Deno.test("draft-inspect keeps a mixed file (reflow plus a real edit)", async () => {
+  const f = await makeInspectFixture({ "skills/x.md": "one two three\nfour five\n" });
+  const edited = "one two\nthree four five six\n";
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, edited);
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), edited);
+});
+
+Deno.test("draft-inspect backs up the draft before restoring a reflow and prints streams", async () => {
+  const f = await makeInspectFixture({ "skills/x.md": "one two three\nfour five\n" });
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, "one two\nthree four five\n");
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 0);
+  assertStringIncludes(r.stdout, "REFLOW removed");
+  assertStringIncludes(r.stdout, "CLEAN");
+  assertStringIncludes(r.stdout, "vetor-draft-backup");
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), "one two three\nfour five\n");
+});
+
+Deno.test("draft-inspect rejects a draft-scan finding with exit 1", async () => {
+  const f = await makeInspectFixture({});
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = '\u0001';\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 1);
+  assertStringIncludes(r.stderr, "REJECTED");
+});
+
+Deno.test("draft-inspect exits 2 on an unsupported fmt include and on a bad deno.json", async () => {
+  const glob = await makeInspectFixture({}, JSON.stringify({ fmt: { include: ["scripts/**"] } }));
+  await Deno.writeTextFile(`${glob.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await glob.inspect()).code, 2);
+  const bad = await makeInspectFixture({}, "{ not json");
+  await Deno.writeTextFile(`${bad.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await bad.inspect()).code, 2);
+});
+
+Deno.test("draft-inspect rejects a second edit to a root file that was already dirty", async () => {
+  const f = await makeInspectFixture({});
+  await Deno.writeTextFile(`${f.root}/README.md`, "dirty once\n");
+  await Deno.writeTextFile(
+    f.beforeFile,
+    (await runChecksRaw(f.worktree, "draft-inspect", "snapshot-root", f.root)).stdout,
+  );
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  await Deno.writeTextFile(`${f.root}/README.md`, "dirty twice\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 1);
+  assertStringIncludes(r.stderr, "outside the worktree");
+});

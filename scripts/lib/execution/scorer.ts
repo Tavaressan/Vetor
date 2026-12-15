@@ -32,7 +32,7 @@ export interface RankExecutorsInput {
   registry: CapabilityRegistry;
   observations?: readonly HarnessObservation[];
   profile: TaskProfile;
-  policy: Pick<ExecutionPolicy, "authorizedExecutors">;
+  policy: Pick<ExecutionPolicy, "authorizedExecutors"> & Partial<Pick<ExecutionPolicy, "mode">>;
   /** Resultado de matchExecutors; candidatos rejeitados são ignorados. */
   candidates: readonly MatchCandidate[];
   /** Preferência explícita de `delegation.preferredRuntime`. */
@@ -83,8 +83,13 @@ function compareId(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function compareScored(left: ScoredCandidate, right: ScoredCandidate): number {
-  if (left.preferred !== right.preferred) return left.preferred ? -1 : 1;
+// In assisted mode the preference only breaks ties (spec assisted-execution-routing RF-11).
+function compareScored(
+  left: ScoredCandidate,
+  right: ScoredCandidate,
+  preferenceTieBreak: boolean,
+): number {
+  if (!preferenceTieBreak && left.preferred !== right.preferred) return left.preferred ? -1 : 1;
   const evidenceDifference = EVIDENCE_ORDER[right.minimumEvidence] -
     EVIDENCE_ORDER[left.minimumEvidence];
   if (evidenceDifference !== 0) return evidenceDifference;
@@ -94,16 +99,22 @@ function compareScored(left: ScoredCandidate, right: ScoredCandidate): number {
   const availabilityDifference = AVAILABILITY_ORDER[left.availability] -
     AVAILABILITY_ORDER[right.availability];
   if (availabilityDifference !== 0) return availabilityDifference;
+  if (left.preferred !== right.preferred) return left.preferred ? -1 : 1;
   return compareId(left.candidate.executorId, right.candidate.executorId);
 }
 
-function decidingCriterion(left: ScoredCandidate, right: ScoredCandidate): RankingCriterion {
-  if (left.preferred !== right.preferred) return "preferredRuntime";
+function decidingCriterion(
+  left: ScoredCandidate,
+  right: ScoredCandidate,
+  preferenceTieBreak: boolean,
+): RankingCriterion {
+  if (!preferenceTieBreak && left.preferred !== right.preferred) return "preferredRuntime";
   if (left.minimumEvidence !== right.minimumEvidence) return "minimumEvidence";
   if (left.desirableCapabilitiesMet !== right.desirableCapabilitiesMet) {
     return "desirableCapabilities";
   }
   if (left.availability !== right.availability) return "availability";
+  if (left.preferred !== right.preferred) return "preferredRuntime";
   return "id";
 }
 
@@ -148,11 +159,14 @@ export function rankExecutors(input: RankExecutorsInput): RankedCandidate[] {
     });
   }
 
-  scored.sort(compareScored);
+  const preferenceTieBreak = input.policy.mode === "assisted";
+  scored.sort((left, right) => compareScored(left, right, preferenceTieBreak));
   return scored.map((entry, index) => ({
     ...entry.candidate,
     rank: index + 1,
-    rankedBy: index === 0 ? "first" : decidingCriterion(entry, scored[index - 1]),
+    rankedBy: index === 0
+      ? "first"
+      : decidingCriterion(entry, scored[index - 1], preferenceTieBreak),
     minimumEvidence: entry.minimumEvidence,
     desirableCapabilitiesMet: entry.desirableCapabilitiesMet,
     availability: entry.availability,

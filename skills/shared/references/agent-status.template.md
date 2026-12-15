@@ -48,6 +48,34 @@ commits (registra o motivo no corpo do PR); com `HEAD` diferente ou sync com com
 módulos tocados. Sem a linha, a suíte roda. Grave o SHA do commit final (depois do último commit do
 fix), nunca de um commit anterior.
 
+Optional at `GREEN`: a `Decisions:` block with up to 5 lines `- <decision> — <one-sentence reason>`,
+the choices made without asking that the reviewer should check. `prepare` copies the block to the
+`## Worker decisions` section of the PR body. Absent, empty or generic ("followed the issue"):
+nothing is copied; malformed: ignored with a warning in the log. It never fails `GREEN` or `prepare`.
+
+```markdown
+Decisions:
+- Added the --x flag to the CLI — the headless flow needs it
+```
+
+Required at `GREEN` when the issue has a `## Done contract` with `Evidence:` items or protected
+behaviors under `Must not change:` (`context.doneContract` in the ContextPacket; spec
+`docs/specs/verifiable-done-contract.md`, RF-03/RF-04): an `Evidence:` block with one
+`- <item>: <value or path>` line per evidence item and per protected behavior, the label copied from
+the contract. For a behavior, the value says how it was checked (test name, or command and output).
+Evidence you could not produce: `- <item>: missing (<reason>)`, and `Status: BLOCKED_WAITING`, since
+`verify-status` and `prepare` reject `GREEN` with an absent block or a `missing` item. `prepare` also
+refuses a diff that touches a protected path, and copies the block to the `## Evidence` section of
+the PR body. Issues without a done contract need no block. The block is the `- ` lines right after
+`Evidence:` and ends at the first other line, so a blank line right after `Evidence:` leaves it
+empty.
+
+```markdown
+Evidence:
+- before/after p95 timings: 3.4 s -> 1.7 s
+- payments API responses: deno test tests/payments_test.ts pass
+```
+
 **`BLOCKED_WAITING`** (obrigatórios — o coordinator escala ao usuário a partir deles; sem eles a
 escalação não acontece):
 

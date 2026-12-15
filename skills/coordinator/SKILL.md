@@ -173,6 +173,8 @@ Coordinator Report:
   conteúdo humano indisponível nesta sessão.
 - `SKIPPED (fora deste repositório)`: escopo de outro repositório.
 - `SKIPPED (épico/acompanhamento)`: issue agregadora, marco ou épico.
+- `SKIPPED (needs a blueprint)`: the issue has the `needs-blueprint` label; read
+  `references/blueprint-routing.md`. If the repository has no such label, nothing changes.
 
 Lead pulada tira o grupo inteiro; Sequential pulada sai sozinha. Grupos `SKIPPED` nunca bloqueiam a
 transição de ondas da Fase 4.
@@ -207,8 +209,31 @@ Inline (ou com 3 ou menos issues):
 Com 2 ou mais grupos, organize-os em ondas topológicas pelas dependências entre issues antes de
 montar o plano, conforme `references/waves.md` (dependências nativas do GitHub, fallback textual e
 `SKIPPED (bloqueada por #N)`). Com um grupo só, tudo é `O_1`.
+Com a chave `interfaceContracts: true`, `references/waves.md` também descreve a onda `O_0` do contract PR (#729); sem a chave nada muda. Com ondas montadas, aplique o mapa de ownership (`references/waves.md`, item 8) antes do plano.
 
 ### 2 — Apresentar plano de dispatch e obter aprovação
+
+Antes do plano, calcule a fila de revisão humana com
+`deno run -A "$SKILL_DIR/../../scripts/review-queue.ts"` e guarde o número `n` inicial (para a
+variação no relatório final). A fila soma PRs abertos do Vetor (marcador `<!-- vetor:pr -->` no corpo)
+e grupos `GREEN`/`PR_STAGED` sem PR. Sem `gh` autenticado a saída diz que a fila está incompleta; se
+`gh pr list` falhar, ela imprime `⚠️ review queue unavailable` e a sessão segue.
+
+**Limite opcional `maxPendingReview`** (chave raiz de `config.json`; ausente ou `0` = sem limite, e
+o comportamento é exatamente o acima). O script lê a chave: a saída vira `Review queue: <n> / <limit>`,
+um valor inválido é ignorado com o aviso `⚠️ maxPendingReview ignored`, e `n >= limit` imprime
+`Limit reached`. Fila indisponível nunca bloqueia. Com o limite atingido:
+
+- **Interativo, antes do primeiro dispatch:** a entrevista consolidada (mesmo turno único) inclui
+  `Proceed anyway this session` ou `Do not dispatch; review the queue first (Recommended)`. Ao
+  escolher a primeira, o limite é ignorado só nesta sessão (reexecute o script com
+  `--proceed-anyway`) e o relatório registra a escolha.
+- **Durante a sessão** (Fases 4 e 7): recalcule a fila antes de cada nova onda e a cada vaga aberta;
+  atingido o limite, nenhum grupo `QUEUED` é despachado e nenhuma onda nova abre. Workers ativos
+  terminam normalmente e a Fase 6 segue para os grupos já `GREEN`. O relatório final mostra a fila
+  no fim, a variação e o motivo da parada.
+- **`--headless`:** para de despachar sem perguntar; não é falha (como "ausência de trabalho").
+- **`--goal`:** conta como impasse de convergência e vai ao Goal Convergence Report.
 
 #### Gate de Spec/design (classificação de complexidade, antes do dispatch)
 
@@ -236,11 +261,17 @@ Antes de montar o plano, classifique cada candidata (`gh issue view <N> --json b
 4. **Gate**: sinalize apenas issues `não-trivial` **sem** Spec associada — nunca issues `trivial`
    (um bugfix que já chega com escopo claro não é bloqueado cegamente) nem issues `não-trivial` que já
    têm Spec, e nunca issues `spike` (dispensam Spec, `references/spike.md`).
+5. **Blueprint suggestion:** non-trivial, touches 3 or more modules, and has no Spec or blueprint:
+   add `consider /vetor:blueprint #<N>` to the Action; the issue stays in the batch
+   (`references/blueprint-routing.md`).
 
 **Issues sinalizadas** (não-triviais sem Spec): leia `references/spec-gate.md`, com o texto da
 pergunta do item 2 da entrevista consolidada, as três opções (micro-spec JIT como padrão) e o que
 marcar na coluna "Ação". Em `--headless`, nunca pergunta nem bloqueia: marca
 `Despachar (⚠️ sem Spec associada — sinalização não-bloqueante; micro-spec JIT)` e segue.
+
+Assisted routing: only with an `execution` block in `config.json`, read `references/assisted-routing.md` before the plan.
+Run `done-contract.ts flag --issue <N>` per candidate (`references/done-contract.md`).
 
 Monte o plano (conteúdo mínimo em `planning-conventions.md` §2.1), já refletindo o resultado do gate
 acima na coluna "Ação":
@@ -249,6 +280,8 @@ acima na coluna "Ação":
 # Plano de Execução Vetor — Coordinator
 
 Coordenando issues: <label ou "todas as abertas" ou descrição do filtro>
+
+Review queue: <n>
 
 ## Ações Propostas
 

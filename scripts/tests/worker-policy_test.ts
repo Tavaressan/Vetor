@@ -4,6 +4,7 @@ import {
   escalateModel,
   needsPrecision,
   recommendWorkerCap,
+  resolveWorkerEffort,
 } from "../lib/worker-policy.ts";
 
 const fix = { type: "fix", modules: 1, visual: false };
@@ -62,4 +63,14 @@ Deno.test("cap: width 1, invalid and null config", () => {
   assertEquals(recommendWorkerCap({ waveWidth: 4, configured: "auto", headless: false }).n, 4);
   assertEquals(recommendWorkerCap({ waveWidth: 4, configured: 0, headless: false }).n, 4);
   assertEquals(recommendWorkerCap({ waveWidth: 4, configured: null, headless: false }).n, 4);
+});
+
+Deno.test("effort: valid values pass through lowercased, anything else passes nothing", () => {
+  assertEquals(resolveWorkerEffort({ workerEffort: " High " }), {
+    effort: "high",
+    reason: "workerEffort configured",
+  });
+  assertEquals(resolveWorkerEffort({}).effort, null);
+  assertEquals(resolveWorkerEffort({ workerEffort: "turbo" }).effort, null);
+  assertEquals(resolveWorkerEffort({ workerEffort: 3 }).effort, null);
 });
