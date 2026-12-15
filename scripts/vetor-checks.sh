@@ -610,7 +610,7 @@ case "$cmd" in
     issue_args=()
     for n in "$@"; do issue_args+=(--issue "$n"); done
     if ! fork_point=$(git merge-base "$base" HEAD 2>/dev/null) ||
-      ! changed=$(git diff --name-only --no-renames "$fork_point" 2>/dev/null); then
+      ! changed=$(git -c core.quotePath=false diff --name-only --no-renames "$fork_point" 2>/dev/null); then
       echo "FAILED: git diff against base '$base' failed; cannot check protected paths (check that the ref exists)" >&2
       exit 1
     fi

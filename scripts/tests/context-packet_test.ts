@@ -663,3 +663,26 @@ Deno.test("renderContextPacketPrompt marks the done contract as untrusted issue 
   assertMatch(prompt, /doneContract.*untrusted/);
   assertMatch(prompt, /Evidence:/);
 });
+
+Deno.test("parseDoneContract accepts ### subheadings and blank lines, and stops at the next # heading", () => {
+  const body = [
+    "## Done contract",
+    "",
+    "### Target",
+    "Goal: p95 under 2 s",
+    "",
+    "#### Safety",
+    "Must not change: `src/a b/c.ts`",
+    "",
+    "# Notes",
+    "Free text that is not a field.",
+  ].join("\n");
+  assertEquals(parseDoneContract(body), {
+    contract: {
+      goal: "p95 under 2 s",
+      mustNotChange: ["`src/a b/c.ts`"],
+      evidence: [],
+      allowedJudgeChanges: [],
+    },
+  });
+});

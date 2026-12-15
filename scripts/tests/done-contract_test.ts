@@ -11,6 +11,12 @@ import {
   parseEvidenceBlock,
   protectedPathViolations,
 } from "../lib/done-contract.ts";
+import {
+  fetchIssueBody,
+  isProtectedPath,
+  loadDoneContracts,
+  parseDoneContract,
+} from "../lib/done-contract.ts";
 
 const CONTRACT: DoneContract = {
   goal: "checkout p95 under 2 s",
@@ -146,4 +152,101 @@ Deno.test("done-contract.ts flag prints a plan note for a vague goal and never b
   assertEquals(lines.length, 2);
   assertMatch(lines[0], /^#1: .*not measurable.*suggested rewrite/);
   assertMatch(lines[1], /^#4: .*ignored.*Goal/);
+});
+
+// --- Review round 1 of #787 -------------------------------------------------------------------
+
+Deno.test("isProtectedPath: backticks and path: always mean a path, even with spaces", () => {
+  assert(isProtectedPath("`src/a b/c.ts`"));
+  assert(isProtectedPath("path: docs/my notes.md"));
+  assert(isProtectedPath("`Makefile`"));
+  assert(!isProtectedPath("payments API responses"));
+});
+
+Deno.test("isProtectedPath: a bare name is a path only when the repository knows it", () => {
+  const known = ["Makefile", "src/app.ts", "LICENSE"];
+  assert(isProtectedPath("Makefile", known));
+  assert(isProtectedPath("LICENSE", known));
+  assert(isProtectedPath("src", known));
+  assert(!isProtectedPath("Makefile"));
+  assert(!isProtectedPath("Dockerfile", known));
+  assert(!isProtectedPath("payments API responses", known));
+});
+
+Deno.test("protectedPathViolations matches explicit and repository-known paths", () => {
+  const contract: DoneContract = {
+    ...CONTRACT,
+    mustNotChange: ["`src/a b/c.ts`", "path: docs/my notes.md", "Makefile", "src"],
+  };
+  const files = ["src/a b/c.ts", "docs/my notes.md", "Makefile", "lib/x.ts"];
+  assertEquals(protectedPathViolations([contract], files, files), [
+    { file: "src/a b/c.ts", pattern: "src/a b/c.ts" },
+    { file: "docs/my notes.md", pattern: "docs/my notes.md" },
+    { file: "Makefile", pattern: "Makefile" },
+  ]);
+});
+
+Deno.test("evidenceGaps does not ask evidence for a bare name the repository knows as a file", () => {
+  const contract: DoneContract = { ...CONTRACT, mustNotChange: ["Makefile"], evidence: [] };
+  assertEquals(evidenceGaps([contract], "Status: GREEN\n", ["Makefile"]), []);
+  assertEquals(evidenceGaps([contract], "Status: GREEN\n").length, 1);
+});
+
+Deno.test("evidenceGaps treats only `missing` as a word as missing", () => {
+  const contract: DoneContract = { ...CONTRACT, mustNotChange: [], evidence: ["dataset"] };
+  assertEquals(evidenceGaps([contract], "Evidence:\n- dataset: missingno.csv\n"), []);
+  assertEquals(evidenceGaps([contract], "Evidence:\n- dataset: missing (no access)\n").length, 1);
+  assertEquals(evidenceGaps([contract], "Evidence:\n- dataset: missing\n").length, 1);
+});
+
+Deno.test("goalFlag and parse errors truncate untrusted text and strip backticks and controls", () => {
+  const long = "make it `nicer`\u0007 " + "x".repeat(300);
+  const flag = goalFlag(long);
+  assert(flag !== undefined);
+  assert(!flag.includes("nicer`"));
+  assert(!flag.includes("\u0007"));
+  assert(!flag.includes("x".repeat(130)));
+
+  const parsed = parseDoneContract(`## Done contract\nGoal: p95 under 2 s\n\`rm\` ${long}\n`);
+  assert(parsed?.error !== undefined);
+  assert(!parsed.error.includes("`rm`"));
+  assert(!parsed.error.includes("x".repeat(130)));
+});
+
+/** Runs `fn` with a fake `gh` first in PATH; `script` is the body of the fake. */
+async function withFakeGh<T>(script: string, fn: (bin: string) => Promise<T>): Promise<T> {
+  const bin = await Deno.makeTempDir();
+  const path = Deno.env.get("PATH") ?? "";
+  try {
+    await Deno.writeTextFile(`${bin}/gh`, `#!/usr/bin/env bash\n${script}\n`);
+    await Deno.chmod(`${bin}/gh`, 0o755);
+    Deno.env.set("PATH", `${bin}:${path}`);
+    return await fn(bin);
+  } finally {
+    Deno.env.set("PATH", path);
+    await Deno.remove(bin, { recursive: true });
+  }
+}
+
+Deno.test("loadDoneContracts tells no contract, malformed and failed lookups apart", async () => {
+  const script = [
+    'case "$3" in',
+    '  1) printf "## Done contract\\nGoal: p95 under 2 s\\n";;',
+    '  2) printf "No contract.\\n";;',
+    '  3) printf "## Done contract\\nEvidence: timings\\n";;',
+    "  *) exit 1;;",
+    "esac",
+  ].join("\n");
+  const result = await withFakeGh(script, () => loadDoneContracts([1, 2, 3, 4], Deno.cwd()));
+  assertEquals(result.contracts.map((c) => c.goal), ["p95 under 2 s"]);
+  assertEquals(result.malformed.map((m) => m.issue), [3]);
+  assertMatch(result.malformed[0].error, /Goal/);
+  assertEquals(result.lookupFailed, [4]);
+});
+
+Deno.test("fetchIssueBody gives up on a hanging gh after the timeout", async () => {
+  const started = Date.now();
+  const body = await withFakeGh("exec sleep 5", () => fetchIssueBody(1, Deno.cwd(), 300));
+  assertEquals(body, undefined);
+  assert(Date.now() - started < 4000, "fetchIssueBody waited for the hanging gh");
 });

@@ -9,15 +9,17 @@
 //       [--changed-files-file <path|->]
 //     RF-03/RF-04: exit 0 with NO_DONE_CONTRACT or DONE_CONTRACT_OK; exit 1 with FAILED lines
 //     naming each protected path the diff touched and each missing evidence item; 2 = usage.
+//     Fails closed: a malformed section or a failed/timed-out issue lookup is also exit 1.
 
 import {
   evidenceGaps,
+  fetchIssueBody,
+  gitKnownFiles,
   goalFlag,
   loadDoneContracts,
   parseDoneContract,
   protectedPathViolations,
 } from "./lib/done-contract.ts";
-import { run } from "./lib/project.ts";
 
 function usage(): never {
   console.error(
@@ -45,17 +47,15 @@ async function readSource(path: string): Promise<string> {
 }
 
 async function flag(args: string[]): Promise<void> {
-  for (const issue of issueNumbers(args)) {
-    const result = await run(
-      "gh",
-      ["issue", "view", String(issue), "--json", "body", "-q", ".body"],
-      Deno.cwd(),
-    );
-    if (result.code !== 0) {
+  const issues = issueNumbers(args);
+  const bodies = await Promise.all(issues.map((issue) => fetchIssueBody(issue, Deno.cwd())));
+  for (const [i, issue] of issues.entries()) {
+    const body = bodies[i];
+    if (body === undefined) {
       console.error(`note: gh issue view #${issue} failed; done contract not checked`);
       continue;
     }
-    const parsed = parseDoneContract(result.stdout);
+    const parsed = parseDoneContract(body);
     if (parsed?.error) console.info(`#${issue}: ⚠️ done contract ignored: ${parsed.error}`);
     const note = parsed?.contract && goalFlag(parsed.contract.goal);
     if (note) console.info(`#${issue}: ⚠️ ${note}`);
@@ -64,24 +64,32 @@ async function flag(args: string[]): Promise<void> {
 
 async function gate(args: string[]): Promise<void> {
   const statusFile = flagValues(args, "--status-file")[0] ?? usage();
-  const { contracts, notes } = await loadDoneContracts(issueNumbers(args), Deno.cwd());
-  for (const note of notes) console.error(note);
-  if (contracts.length === 0) {
+  const { contracts, malformed, lookupFailed } = await loadDoneContracts(
+    issueNumbers(args),
+    Deno.cwd(),
+  );
+  // Fail closed: without the body (or with a broken section) the contract cannot be checked.
+  const failures: string[] = [
+    ...lookupFailed.map((issue) =>
+      `#${issue}: gh issue view failed or timed out; cannot check its done contract`
+    ),
+    ...malformed.map(({ issue, error }) => `#${issue}: malformed Done contract: ${error}`),
+  ];
+  if (contracts.length === 0 && failures.length === 0) {
     console.info("NO_DONE_CONTRACT");
     return;
   }
 
-  const failures: string[] = [];
   const changedFilesFile = flagValues(args, "--changed-files-file")[0];
-  if (changedFilesFile !== undefined) {
-    const files = (await readSource(changedFilesFile)).split("\n").map((line) => line.trim())
-      .filter(Boolean);
-    for (const { file, pattern } of protectedPathViolations(contracts, files)) {
-      failures.push(`protected path changed: ${file} (Must not change: ${pattern})`);
-    }
+  const files = changedFilesFile === undefined ? [] : (await readSource(changedFilesFile))
+    .split("\n").filter((line) => line.trim() !== "");
+  // Changed files are known too: a protected file the branch deleted is no longer in ls-files.
+  const knownFiles = [...await gitKnownFiles(Deno.cwd()), ...files];
+  for (const { file, pattern } of protectedPathViolations(contracts, files, knownFiles)) {
+    failures.push(`protected path changed: ${file} (Must not change: ${pattern})`);
   }
   const statusText = await Deno.readTextFile(statusFile).catch(() => "");
-  failures.push(...evidenceGaps(contracts, statusText));
+  failures.push(...evidenceGaps(contracts, statusText, knownFiles));
 
   if (failures.length === 0) {
     console.info("DONE_CONTRACT_OK");

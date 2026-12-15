@@ -2051,3 +2051,92 @@ Deno.test("evidence prints the Evidence: block for the PR body, neutralized", as
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+// --- Review round 1 of #787: fail closed in contract-gate, path forms, quotePath ---------------
+
+Deno.test("contract-gate fails on a malformed Done contract, naming the issue and the reason", async () => {
+  const bin = await fakeGhBin({ 41: "## Done contract\nEvidence: timings\n" });
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "#41");
+    assertStringIncludes(r.out, "Goal");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate fails closed when the issue lookup fails", async () => {
+  const bin = await fakeGhBin({});
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "#41");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("verify-status only warns on a malformed contract or a failed lookup", async () => {
+  const cases: Record<number, string>[] = [{ 41: "## Done contract\nEvidence: timings\n" }, {}];
+  for (const bodies of cases) {
+    const bin = await fakeGhBin(bodies);
+    const { root, worktree } = await contractWorktree("perf/41-checkout", "");
+    try {
+      const r = await runChecksWithGh(bin, worktree, "verify-status");
+      assertEquals(r.code, 0, r.out);
+      assertStringIncludes(r.out, "#41");
+    } finally {
+      await Deno.remove(root, { recursive: true });
+      await Deno.remove(bin, { recursive: true });
+    }
+  }
+});
+
+Deno.test("contract-gate protects backtick paths with spaces and bare names the repository knows", async () => {
+  const body =
+    "## Done contract\nGoal: p95 under 2 s\nMust not change: `src/a b/c.ts` ; Makefile\n";
+  const bin = await fakeGhBin({ 41: body });
+  const { root, worktree, statusFile } = await contractWorktree("perf/41-checkout", "");
+  try {
+    await Deno.mkdir(`${worktree}/src/a b`, { recursive: true });
+    await Deno.writeTextFile(`${worktree}/src/a b/c.ts`, "export const x = 1;\n");
+    await Deno.writeTextFile(`${worktree}/Makefile`, "all:\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "protected path changed: src/a b/c.ts");
+    assertStringIncludes(r.out, "protected path changed: Makefile");
+    assertEquals(r.out.includes("no Evidence:"), false, r.out);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("contract-gate names a non-ASCII protected path unquoted", async () => {
+  const bin = await fakeGhBin({ 41: CONTRACT_BODY });
+  const { root, worktree, statusFile } = await contractWorktree(
+    "perf/41-checkout",
+    CONTRACT_EVIDENCE + "\n",
+  );
+  try {
+    await Deno.mkdir(`${worktree}/src/payments`, { recursive: true });
+    await Deno.writeTextFile(`${worktree}/src/payments/ação.ts`, "export const x = 1;\n");
+    await git(["add", "."], worktree);
+    await git(["commit", "-q", "-m", "change"], worktree);
+
+    const r = await runChecksWithGh(bin, worktree, "contract-gate", "main", statusFile, "41");
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "src/payments/ação.ts");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});

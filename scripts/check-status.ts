@@ -15,7 +15,12 @@
 // worktree. Exit 0 = terminal; 1 = não terminal ou ausente; 2 = cwd fora de um worktree linkado.
 
 import { recordWorker } from "./lib/worker-metrics-store.ts";
-import { evidenceGaps, issueNumbersFor, loadDoneContracts } from "./lib/done-contract.ts";
+import {
+  evidenceGaps,
+  gitKnownFiles,
+  issueNumbersFor,
+  loadDoneContracts,
+} from "./lib/done-contract.ts";
 import {
   effectiveStatus,
   isTerminal,
@@ -89,9 +94,17 @@ async function verifyDoneContract(wt: WorktreeInfo, path: string): Promise<void>
   const statusText = Deno.readTextFileSync(path);
   const issues = issueNumbersFor(wt.branch, statusText);
   if (issues.length === 0) return;
-  const { contracts, notes } = await loadDoneContracts(issues, wt.toplevel);
-  for (const note of notes) console.error(`[vetor] ${note}`);
-  const gaps = evidenceGaps(contracts, statusText);
+  // Malformed sections and failed lookups only warn here; `prepare` (contract-gate) fails closed.
+  const { contracts, malformed, lookupFailed } = await loadDoneContracts(issues, wt.toplevel);
+  for (const issue of lookupFailed) {
+    console.error(
+      `[vetor] note: gh issue view #${issue} failed; its done contract was not checked`,
+    );
+  }
+  for (const { issue, error } of malformed) {
+    console.error(`[vetor] note: #${issue}: ${error}; contract ignored (prepare will fail)`);
+  }
+  const gaps = evidenceGaps(contracts, statusText, await gitKnownFiles(wt.toplevel));
   if (gaps.length === 0) return;
   console.error(
     `[vetor] ERROR: GREEN lacks the evidence the done contract asks for (${path}):\n` +

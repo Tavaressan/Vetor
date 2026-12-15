@@ -66,7 +66,9 @@ the contract. For a behavior, the value says how it was checked (test name, or c
 Evidence you could not produce: `- <item>: missing (<reason>)`, and `Status: BLOCKED_WAITING`, since
 `verify-status` and `prepare` reject `GREEN` with an absent block or a `missing` item. `prepare` also
 refuses a diff that touches a protected path, and copies the block to the `## Evidence` section of
-the PR body. Issues without a done contract need no block.
+the PR body. Issues without a done contract need no block. The block is the `- ` lines right after
+`Evidence:` and ends at the first other line, so a blank line right after `Evidence:` leaves it
+empty.
 
 ```markdown
 Evidence:
