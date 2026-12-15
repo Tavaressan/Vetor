@@ -232,3 +232,32 @@ Deno.test("default worker is returned when no approved executor is available", (
   assertEquals(decision.skipped.map((s) => s.executorId), ["a", "b"]);
   assertEquals(decision.skipped.every((s) => s.reason === "availability"), true);
 });
+
+Deno.test("isSessionUnavailableReason follows SESSION_UNAVAILABLE_REASONS", () => {
+  for (const reason of FAILURE_TRIGGERS) {
+    assertEquals(isSessionUnavailableReason(reason), SESSION_UNAVAILABLE_REASONS.includes(reason));
+  }
+});
+
+Deno.test("nextExecutor: skipping an unavailable executor does not consume the retry budget", () => {
+  const decision = nextExecutor({
+    approved: ["codex", "opencode"],
+    maxRetryAttempts: 0,
+    attempts: [],
+    unavailable: new Set(["codex"]),
+  });
+  assertEquals(decision.action, "retry");
+  assertEquals(decision.action === "retry" ? decision.executorId : "", "opencode");
+  assertEquals(decision.attempt, 1);
+  assertEquals(decision.skipped.map((s) => s.executorId), ["codex"]);
+});
+
+Deno.test("nextExecutor: an empty approved list goes to the default worker", () => {
+  const decision = nextExecutor({
+    approved: [],
+    maxRetryAttempts: 2,
+    attempts: [],
+    unavailable: new Set(),
+  });
+  assertEquals(decision.action, "default-worker");
+});

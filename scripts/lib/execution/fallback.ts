@@ -109,18 +109,8 @@ export function buildFallbacks(input: BuildFallbacksInput): FallbackResult {
 // Pure functions: they decide the next executor after a failure but do not dispatch,
 // create worktrees or touch the network.
 
-export type FailureReason =
-  | "executor-not-found"
-  | "quota"
-  | "rate-limit"
-  | "non-zero-exit"
-  | "timeout"
-  | "empty-output"
-  | "draft-rejected"
-  | "host-tests-failed";
-
 /** Failure triggers that move a group to the next approved fallback (RF-09). */
-export const FAILURE_TRIGGERS: readonly FailureReason[] = [
+export const FAILURE_TRIGGERS = [
   "executor-not-found",
   "quota",
   "rate-limit",
@@ -129,13 +119,15 @@ export const FAILURE_TRIGGERS: readonly FailureReason[] = [
   "empty-output",
   "draft-rejected",
   "host-tests-failed",
-];
+] as const;
+
+export type FailureReason = typeof FAILURE_TRIGGERS[number];
 
 /** Failures that make an executor unavailable for the rest of the session (RF-10). */
 export const SESSION_UNAVAILABLE_REASONS: readonly FailureReason[] = ["quota", "rate-limit"];
 
 export function isSessionUnavailableReason(reason: FailureReason): boolean {
-  return reason === "quota" || reason === "rate-limit";
+  return SESSION_UNAVAILABLE_REASONS.includes(reason);
 }
 
 export interface AttemptRecord {
