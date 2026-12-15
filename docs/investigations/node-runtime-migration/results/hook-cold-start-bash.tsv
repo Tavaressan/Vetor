@@ -1,0 +1,10 @@
+runs=50	variant	median_ms	p90_ms	mean_ms
+	floor: deno run -A empty.ts	14.1	14.4	14.2
+	floor: node empty.mjs	22.2	23.8	22.3
+	deno run -A safety-check.ts (today)	25.0	26.0	25.1
+	node type stripping (port)	77.0	80.9	77.1
+	node type stripping + NODE_COMPILE_CACHE	43.0	44.6	42.7
+	node esbuild bundle .mjs	37.8	40.3	37.7
+	node esbuild bundle + NODE_COMPILE_CACHE	37.1	39.8	37.1
+	node --import tsx (port)	63.6	65.9	63.6
+	node --import deno-global shim (unported)	101.9	106.1	102.2
