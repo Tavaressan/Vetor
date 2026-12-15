@@ -55,6 +55,10 @@ export interface ContextPacketContext {
   /** Interface contract entries for this worker (#729): to implement (producer) or to use (consumer). */
   contract?: ContextPacketContract;
   /**
+   * Repo-relative path of the project verify recipe (#788, RF-07), set only when the file exists.
+   */
+  verifyRecipe?: string;
+  /**
    * Done contract (#787, RF-01 of docs/specs/verifiable-done-contract.md), copied from the issue
    * body's `## Done contract` section. Absent when the issue has none or it is malformed.
    */
@@ -96,7 +100,12 @@ export interface BuildContextPacketInput {
   repoMap?: string;
   /** Contract entries for this issue (`contractForIssue`); written to `context.contract`. */
   contract?: ContextPacketContract;
+  /** Set to `VERIFY_RECIPE_PATH` when the recipe file exists; written to `context.verifyRecipe`. */
+  verifyRecipe?: string;
 }
+
+/** Predictable repo-relative path of the project verify recipe (#788, RF-06). */
+export const VERIFY_RECIPE_PATH = ".claude/vetor/verify-recipe.md";
 
 const CHECKLIST_ITEM_RE = /^[ \t]*[-*][ \t]+\[[ xX]\][ \t]+(.+?)[ \t]*$/gm;
 
@@ -229,6 +238,7 @@ export function buildContextPacket(input: BuildContextPacketInput): ContextPacke
       ...(conventions !== undefined && { conventions }),
       ...(repoMap !== undefined && { repoMap }),
       ...(input.contract !== undefined && { contract: input.contract }),
+      ...(input.verifyRecipe !== undefined && { verifyRecipe: input.verifyRecipe }),
       ...(doneContract !== undefined && { doneContract }),
     },
   };
@@ -242,6 +252,13 @@ const DONE_CONTRACT_NOTE =
   "`mustNotChange` (see agent-status.template.md); `verify-status` and `prepare` check it, and " +
   "`prepare` refuses a diff that touches a protected path.";
 
+/** Shown after the packet when the project has a verify recipe (RF-07). */
+const VERIFY_RECIPE_NOTE =
+  "`context.verifyRecipe` is the project verify recipe. If this issue changes user-visible " +
+  "behavior, read it and run the app through it before `GREEN`, then add an `Evidence:` line " +
+  "with what you observed. If the recipe fails to start the app, record that failure in " +
+  "`Evidence:` (`- <item>: missing (<reason>)`); never skip the check silently.";
+
 /**
  * Texto que abre o prompt do worker: o pacote em um bloco `json` e, se houver, o Repo Map na tag
  * `<repo_map>`. O mapa é Markdown com cercas de código; escapado dentro de uma string JSON viraria
@@ -252,6 +269,7 @@ export function renderContextPacketPrompt(packet: ContextPacket): string {
   const json = JSON.stringify({ ...packet, context }, null, 2);
   let block = "```json\n" + json + "\n```";
   if (context.doneContract !== undefined) block += `\n\n${DONE_CONTRACT_NOTE}`;
+  if (context.verifyRecipe !== undefined) block += `\n\n${VERIFY_RECIPE_NOTE}`;
   return repoMap === undefined
     ? block
     : `${block}\n\n<repo_map>\n${repoMap.trimEnd()}\n</repo_map>`;

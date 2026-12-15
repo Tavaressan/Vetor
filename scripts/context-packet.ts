@@ -35,6 +35,7 @@ import {
   parseModuleTestMap,
   renderContextPacketPrompt,
   resolveModule,
+  VERIFY_RECIPE_PATH,
 } from "./lib/orchestrator/context-packet.ts";
 
 export { extractAcceptanceCriteria, extractTargetFiles, parseModuleTestMap, resolveModule };
@@ -128,6 +129,18 @@ export async function loadContract(args: string[], issueNumber: number) {
   return contractForIssue(parseContractEntries(markdown), issueNumber);
 }
 
+// #788 (RF-07): the packet names the verify recipe only when the file exists in the repository.
+export function verifyRecipeIfPresent(repoRoot: string | undefined): string | undefined {
+  if (repoRoot === undefined) return undefined;
+  try {
+    return Deno.statSync(`${repoRoot}/${VERIFY_RECIPE_PATH}`).isFile
+      ? VERIFY_RECIPE_PATH
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // O mapa é um complemento: qualquer falha vira aviso em stderr e o pacote segue sem `repoMap`.
 export async function generateRepoMap(
   root: string,
@@ -188,6 +201,7 @@ if (import.meta.main) {
       microSpec: await loadMicroSpec(args),
       conventions: flagValue(args, "--conventions"),
       contract: await loadContract(args, issue.number),
+      verifyRecipe: verifyRecipeIfPresent(flagValue(args, "--repo-root")),
       targetFiles: flagValue(args, "--target-files")?.split(",").map((file) => file.trim())
         .filter(Boolean),
     };

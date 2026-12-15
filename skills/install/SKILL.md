@@ -207,6 +207,18 @@ never creates labels.
 There is no `/vetor:uninstall` skill; removing the plugin leaves this label in place, since the
 repository (not the plugin) owns it.
 
+### 2.f — Offer the verify recipe (optional)
+
+Workers on user-visible issues run the app through `.claude/vetor/verify-recipe.md` before `GREEN`
+(plain text and commands, RF-06 of `docs/specs/verifiable-done-contract.md`).
+
+1. If the file exists, change nothing: "already existed".
+2. With no runnable app (no start command in `package.json`, `Makefile`, `deno.json` or similar),
+   nothing is created: "not applicable (no runnable app)".
+3. Otherwise ask once via `AskUserQuestion` (create / skip). On "skip", nothing is created: "declined".
+4. On "create", write `.claude/vetor/verify-recipe.md` with the headings Boot, Determinism (seed,
+   clock), Reach a state, Stop, filled from what you detected and `TODO` where unknown: "created".
+
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
 Após a criação/validação dos arquivos, exiba uma mensagem informativa clara e amigável para o desenvolvedor:
@@ -227,6 +239,7 @@ Arquivos configurados:
 - [<x ou ->] AGENTS.md — bloco de capacidades <inserido | atualizado | não encontrado (arquivo ausente)>
 - [<x ou ->] .ai-memory.toml — escopo do ai-memory <criado | já existia | recusado>
 - [<x ou ->] Label `needs-blueprint` <created | already existed | declined | not applicable>
+- [<x ou ->] Verify recipe `.claude/vetor/verify-recipe.md` <created | already existed | declined | not applicable (no runnable app)>
 - [<x ou ->] Permissões para fluxos autônomos <acrescentadas em settings.json | acrescentadas em settings.local.json | já configuradas | recusado | não se aplica>
 
 Próximos passos recomendados:
@@ -254,5 +267,6 @@ também o resultado do passo 2.b: se o bloco de capacidades foi inserido, atuali
 - Nunca altere códigos de negócio ou arquivos fora de `.claude/vetor/` e `.claude/rules/vetor/` — as
   únicas exceções são o bloco de capacidades em `CLAUDE.md`/`AGENTS.md` (passo 2.b) e o
   `.ai-memory.toml` (passo 2.c), criado só com anuência do usuário e nunca sobrescrito, e a label
-  `needs-blueprint` (passo 2.e), criada só com anuência e nunca recriada se já existir
+  `needs-blueprint` (passo 2.e), criada só com anuência e nunca recriada se já existir, e a verify
+  recipe `.claude/vetor/verify-recipe.md` (passo 2.f), criada só com anuência e nunca sobrescrita
 - Nunca escreva em `.claude/rules/` fora do subdiretório `vetor/` — esse espaço é do usuário
