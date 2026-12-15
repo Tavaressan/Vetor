@@ -1813,3 +1813,181 @@ Deno.test("judge-scan ignores tests added to the base after the branch point", a
     await Deno.remove(repo, { recursive: true });
   }
 });
+
+// draft-inspect (RF-08): reflow outside the formatter scope, writes outside the worktree
+async function makeDraftFixture() {
+  const worktree = await makeRepo();
+  const root = await makeRepo();
+  await Deno.writeTextFile(
+    `${worktree}/deno.json`,
+    JSON.stringify({ fmt: { include: ["scripts/"] } }),
+  );
+  await Deno.mkdir(`${worktree}/scripts`);
+  await Deno.mkdir(`${worktree}/skills`);
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 1;\n");
+  await Deno.writeTextFile(`${worktree}/skills/doc.md`, "one two three\nfour five six\n");
+  await git(["add", "."], worktree);
+  await git(["commit", "-q", "-m", "base"], worktree);
+  await Deno.writeTextFile(`${root}/README.md`, "root\n");
+  await git(["add", "."], root);
+  await git(["commit", "-q", "-m", "root"], root);
+  const beforeFile = `${worktree}.before`;
+  const snap = await runVetorChecks(worktree, "draft-inspect", "snapshot-root", root);
+  await Deno.writeTextFile(beforeFile, snap.stderr);
+  return { worktree, root, beforeFile };
+}
+
+Deno.test("draft-inspect removes a reflow-only hunk outside the formatter scope", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  await Deno.writeTextFile(`${worktree}/skills/doc.md`, "one two\nthree four five\nsix\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stderr, "REFLOW removed (outside formatter scope): skills/doc.md");
+  assertEquals(
+    await Deno.readTextFile(`${worktree}/skills/doc.md`),
+    "one two three\nfour five six\n",
+  );
+  assertEquals(await Deno.readTextFile(`${worktree}/scripts/a.ts`), "export const a = 2;\n");
+});
+
+Deno.test("draft-inspect rejects a file written outside the worktree", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  await Deno.writeTextFile(`${root}/stray.txt`, "leak\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 1);
+  assertStringIncludes(result.stderr, "files written outside the worktree");
+  assertStringIncludes(result.stderr, "stray.txt");
+});
+
+Deno.test("draft-inspect accepts a clean draft", async () => {
+  const { worktree, root, beforeFile } = await makeDraftFixture();
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const result = await runVetorChecks(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stderr, "CLEAN");
+});
+
+// draft-inspect round 2: real exit codes, whitespace-sensitive files, root hash snapshot
+async function runChecksRaw(cwd: string, ...args: string[]) {
+  const out = await new Deno.Command("bash", {
+    args: [SCRIPT, ...args],
+    cwd,
+    stdout: "piped",
+    stderr: "piped",
+  })
+    .output();
+  return {
+    code: out.code,
+    stdout: new TextDecoder().decode(out.stdout),
+    stderr: new TextDecoder().decode(out.stderr),
+  };
+}
+
+async function makeInspectFixture(
+  files: Record<string, string>,
+  denoJson: string = JSON.stringify({ fmt: { include: ["scripts/"] } }),
+) {
+  const worktree = await makeRepo();
+  const root = await makeRepo();
+  await Deno.writeTextFile(`${worktree}/deno.json`, denoJson);
+  await Deno.mkdir(`${worktree}/scripts`);
+  await Deno.mkdir(`${worktree}/skills`);
+  await Deno.writeTextFile(`${worktree}/scripts/a.ts`, "export const a = 1;\n");
+  for (const [name, text] of Object.entries(files)) {
+    await Deno.writeTextFile(`${worktree}/${name}`, text);
+  }
+  await git(["add", "."], worktree);
+  await git(["commit", "-q", "-m", "base"], worktree);
+  await Deno.writeTextFile(`${root}/README.md`, "root\n");
+  await git(["add", "."], root);
+  await git(["commit", "-q", "-m", "root"], root);
+  const beforeFile = `${worktree}.before`;
+  await Deno.writeTextFile(
+    beforeFile,
+    (await runChecksRaw(worktree, "draft-inspect", "snapshot-root", root)).stdout,
+  );
+  const inspect = () => runChecksRaw(worktree, "draft-inspect", "HEAD", root, beforeFile);
+  return { worktree, root, beforeFile, inspect };
+}
+
+Deno.test("draft-inspect keeps 'a b' -> 'ab' (word boundary is semantic)", async () => {
+  const f = await makeInspectFixture({ "skills/x.md": "a b\n" });
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, "ab\n");
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), "ab\n");
+});
+
+Deno.test("draft-inspect keeps a changed Markdown code-block indent", async () => {
+  const base = "intro\n\n```yaml\nk:\n  v: 1\n```\n";
+  const f = await makeInspectFixture({ "skills/x.md": base });
+  const edited = "intro\n\n```yaml\nk:\n    v: 1\n```\n";
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, edited);
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), edited);
+});
+
+Deno.test("draft-inspect keeps a YAML indent change", async () => {
+  const f = await makeInspectFixture({ "skills/x.yml": "k:\n  v: 1\n" });
+  await Deno.writeTextFile(`${f.worktree}/skills/x.yml`, "k:\n    v: 1\n");
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.yml`), "k:\n    v: 1\n");
+});
+
+Deno.test("draft-inspect keeps a mixed file (reflow plus a real edit)", async () => {
+  const f = await makeInspectFixture({ "skills/x.md": "one two three\nfour five\n" });
+  const edited = "one two\nthree four five six\n";
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, edited);
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), edited);
+});
+
+Deno.test("draft-inspect backs up the draft before restoring a reflow and prints streams", async () => {
+  const f = await makeInspectFixture({ "skills/x.md": "one two three\nfour five\n" });
+  await Deno.writeTextFile(`${f.worktree}/skills/x.md`, "one two\nthree four five\n");
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 0);
+  assertStringIncludes(r.stdout, "REFLOW removed");
+  assertStringIncludes(r.stdout, "CLEAN");
+  assertStringIncludes(r.stdout, "vetor-draft-backup");
+  assertEquals(await Deno.readTextFile(`${f.worktree}/skills/x.md`), "one two three\nfour five\n");
+});
+
+Deno.test("draft-inspect rejects a draft-scan finding with exit 1", async () => {
+  const f = await makeInspectFixture({});
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = '\u0001';\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 1);
+  assertStringIncludes(r.stderr, "REJECTED");
+});
+
+Deno.test("draft-inspect exits 2 on an unsupported fmt include and on a bad deno.json", async () => {
+  const glob = await makeInspectFixture({}, JSON.stringify({ fmt: { include: ["scripts/**"] } }));
+  await Deno.writeTextFile(`${glob.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await glob.inspect()).code, 2);
+  const bad = await makeInspectFixture({}, "{ not json");
+  await Deno.writeTextFile(`${bad.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await bad.inspect()).code, 2);
+});
+
+Deno.test("draft-inspect rejects a second edit to a root file that was already dirty", async () => {
+  const f = await makeInspectFixture({});
+  await Deno.writeTextFile(`${f.root}/README.md`, "dirty once\n");
+  await Deno.writeTextFile(
+    f.beforeFile,
+    (await runChecksRaw(f.worktree, "draft-inspect", "snapshot-root", f.root)).stdout,
+  );
+  await Deno.writeTextFile(`${f.worktree}/scripts/a.ts`, "export const a = 2;\n");
+  assertEquals((await f.inspect()).code, 0);
+  await Deno.writeTextFile(`${f.root}/README.md`, "dirty twice\n");
+  const r = await f.inspect();
+  assertEquals(r.code, 1);
+  assertStringIncludes(r.stderr, "outside the worktree");
+});

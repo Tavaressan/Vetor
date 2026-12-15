@@ -619,6 +619,22 @@ case "$cmd" in
     exit $?
     ;;
 
+  draft-inspect)
+    # RF-08 (docs/specs/assisted-execution-routing.md): inspects an external runtime draft.
+    # Run from the group's worktree.
+    # usage: draft-inspect snapshot-root <root> | draft-inspect <base-ref> <root> <root-before-file>
+    script_dir=$(cd "$(dirname "$0")" && pwd -P)
+    if [ "${2:-}" = "snapshot-root" ]; then
+      deno run -A "$script_dir/draft-inspect.ts" snapshot-root "${3:?usage: vetor-checks.sh draft-inspect snapshot-root <root>}"
+    else
+      base="${2:?usage: vetor-checks.sh draft-inspect <base-ref> <root> <root-before-file>}"
+      root="${3:?usage: vetor-checks.sh draft-inspect <base-ref> <root> <root-before-file>}"
+      before="${4:?usage: vetor-checks.sh draft-inspect <base-ref> <root> <root-before-file>}"
+      deno run -A "$script_dir/draft-inspect.ts" inspect --base "$base" --root "$root" --root-before "$before"
+    fi
+    exit $?
+    ;;
+
   check-disjoint)
     shift
     if [ "$#" -lt 2 ]; then
