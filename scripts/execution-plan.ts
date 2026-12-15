@@ -18,7 +18,7 @@ import { parseExecutionPolicy } from "./lib/execution/policy.ts";
 import { appendRoutingRecord, routingLogPath } from "./lib/execution/routing-log.ts";
 import { profileTask } from "./lib/execution/task-profiler.ts";
 
-interface IssueMetadata {
+export interface IssueMetadata {
   number: number;
   title: string;
   body: string;
@@ -125,7 +125,7 @@ function parseArgs(args: string[]): CliOptions {
   return options;
 }
 
-function parseIssue(raw: string, origin: string): IssueMetadata {
+export function parseIssue(raw: string, origin: string): IssueMetadata {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -169,21 +169,25 @@ async function loadIssue(options: CliOptions): Promise<IssueMetadata> {
   if (options.issueJson !== undefined) {
     return parseIssue(await Deno.readTextFile(options.issueJson), "--issue-json");
   }
+  return await fetchIssue(options.issue!, options.root);
+}
+
+export async function fetchIssue(issue: string, root: string): Promise<IssueMetadata> {
   const result = await new Deno.Command("gh", {
-    args: ["issue", "view", options.issue!, "--json", "number,title,body,labels"],
-    cwd: options.root,
+    args: ["issue", "view", issue, "--json", "number,title,body,labels"],
+    cwd: root,
     stdout: "piped",
     stderr: "piped",
   }).output();
   if (!result.success) {
     throw new Error(
-      `gh issue view ${options.issue} falhou: ${new TextDecoder().decode(result.stderr).trim()}`,
+      `gh issue view ${issue} falhou: ${new TextDecoder().decode(result.stderr).trim()}`,
     );
   }
-  return parseIssue(new TextDecoder().decode(result.stdout), `gh issue view ${options.issue}`);
+  return parseIssue(new TextDecoder().decode(result.stdout), `gh issue view ${issue}`);
 }
 
-async function readOptionalFile(path: string): Promise<string | undefined> {
+export async function readOptionalFile(path: string): Promise<string | undefined> {
   try {
     return await Deno.readTextFile(path);
   } catch (error) {
@@ -196,7 +200,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function discoverPassively(): HarnessObservation[] {
+export function discoverPassively(): HarnessObservation[] {
   return embeddedProfiles.map((descriptor) => discover(descriptor, pathProbe));
 }
 

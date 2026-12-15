@@ -270,6 +270,8 @@ pergunta do item 2 da entrevista consolidada, as três opções (micro-spec JIT 
 marcar na coluna "Ação". Em `--headless`, nunca pergunta nem bloqueia: marca
 `Despachar (⚠️ sem Spec associada — sinalização não-bloqueante; micro-spec JIT)` e segue.
 
+Assisted routing: only with an `execution` block in `config.json`, read `references/assisted-routing.md` before the plan.
+
 Monte o plano (conteúdo mínimo em `planning-conventions.md` §2.1), já refletindo o resultado do gate
 acima na coluna "Ação":
 
