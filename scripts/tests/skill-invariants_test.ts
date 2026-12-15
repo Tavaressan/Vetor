@@ -84,8 +84,24 @@ Deno.test("invariante: os workers declaram que não fazem push, PR nem merge", (
   }
 });
 
+Deno.test("invariant: install creates the needs-blueprint label only with consent", () => {
+  const unit = citationUnits(read("skills/install/SKILL.md")).find((u) =>
+    u.includes("gh label create")
+  );
+  assert(
+    unit?.includes("needs-blueprint"),
+    "install must cite creating the needs-blueprint label",
+  );
+  assert(
+    /AskUserQuestion/.test(read("skills/install/SKILL.md").split("### 2.e")[1] ?? ""),
+    "step 2.e must ask for consent via AskUserQuestion",
+  );
+});
+
 Deno.test("invariante: nenhuma skill ou agent instrui a criar labels", () => {
   for (const file of promptFiles) {
+    // Only /vetor:install may create the needs-blueprint label, and only with user consent (#773).
+    if (file === "skills/install/SKILL.md") continue;
     for (const unit of citationUnits(read(file))) {
       if (unit.includes("gh label create")) {
         assert(NEGATION.test(unit), `${file} cita gh label create fora de uma proibição: ${unit}`);
