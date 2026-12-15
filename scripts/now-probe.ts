@@ -107,7 +107,7 @@ export interface NextStepOption {
 
 export interface NextStep {
   /** Etapa recomendada; `null` quando a sondagem não tem dado para decidir (ex.: `gh` indisponível). */
-  recommended: "install" | "coordinator" | "coordinator-resume" | "backlog" | null;
+  recommended: "install" | "coordinator" | "coordinator-resume" | "backlog" | "blueprint" | null;
   reason: string;
   /** Sempre quatro opções; a recomendada vem primeiro. */
   options: NextStepOption[];
@@ -121,6 +121,7 @@ const OPTIONS: Record<string, NextStepOption> = {
     command: "/vetor:coordinator --resume",
   },
   backlog: { label: "Idear trabalho", command: "/vetor:backlog" },
+  blueprint: { label: "Desenhar o sistema", command: "/vetor:blueprint" },
   spec: { label: "Especificar tema", command: "/vetor:spec" },
   guardian: { label: "Auditar ou trabalho pontual", command: "/vetor:guardian" },
 };
@@ -133,6 +134,8 @@ const OPTIONS: Record<string, NextStepOption> = {
 export function recommendNextStep(state: {
   initialized: boolean;
   dispatchableIssues: number | null;
+  /** Open issues labeled `needs-blueprint`; only counted when nothing is dispatchable (#727). */
+  needsBlueprintIssues?: number | null;
   worktrees: string[];
 }): NextStep {
   // Só os worktrees que o Vetor cria (<root>/.claude/worktrees/) contam como trabalho em andamento;
@@ -144,6 +147,9 @@ export function recommendNextStep(state: {
   if (!state.initialized) {
     recommended = "install";
     reason = "projeto sem .claude/vetor/config.json: mapear testes e configurar antes de despachar";
+  } else if (state.dispatchableIssues === 0 && (state.needsBlueprintIssues ?? 0) > 0) {
+    recommended = "blueprint";
+    reason = `nenhuma issue despachável e ${state.needsBlueprintIssues} com needs-blueprint`;
   } else if (state.dispatchableIssues === 0) {
     recommended = "backlog";
     reason = "nenhuma issue despachável";
@@ -159,7 +165,9 @@ export function recommendNextStep(state: {
   }
 
   const base = state.initialized
-    ? ["coordinator", "backlog", "spec", "guardian"]
+    ? (recommended === "blueprint"
+      ? ["blueprint", "backlog", "spec", "guardian"]
+      : ["coordinator", "backlog", "spec", "guardian"])
     : ["install", "coordinator", "backlog", "spec"];
   if (recommended === "coordinator-resume") base[0] = "coordinator-resume";
   const ordered = recommended === null
@@ -249,6 +257,10 @@ export async function probeNow(cwd: string, executor: CommandExecutor = execute)
   const dispatchableIssues = defaultDispatchLabel === null
     ? openIssuesTotal
     : await countOpenIssues(executor, cwd, defaultDispatchLabel);
+  // #727: only when nothing is dispatchable, so the common path makes no extra gh call.
+  const needsBlueprintIssues = dispatchableIssues === 0
+    ? await countOpenIssues(executor, cwd, "needs-blueprint")
+    : null;
   const containerStateText = await optional(executor, "docker", [
     "ps",
     "-a",
@@ -281,6 +293,7 @@ export async function probeNow(cwd: string, executor: CommandExecutor = execute)
     defaultDispatchLabel,
     openIssuesTotal,
     dispatchableIssues,
+    needsBlueprintIssues,
     aiMemoryContainerState,
     aiMemory: {
       containerState: aiMemoryContainerState,
@@ -291,7 +304,12 @@ export async function probeNow(cwd: string, executor: CommandExecutor = execute)
     pluginVersion: await probeVersion(executor, cwd),
     // Issue #566: regras mínimas do Vetor e auto mode (só leitura de arquivos de settings).
     permissions: checkPermissions(cwd, Deno.env.get("HOME") ?? null),
-    nextStep: recommendNextStep({ initialized, dispatchableIssues, worktrees }),
+    nextStep: recommendNextStep({
+      initialized,
+      dispatchableIssues,
+      needsBlueprintIssues,
+      worktrees,
+    }),
   };
 }
 
