@@ -163,7 +163,7 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 - [x] In the coordinator's Phase 1 triage, an issue with the `needs-blueprint` label (when it exists in the repository) leaves the batch as `SKIPPED (needs a blueprint)`, with no micro-spec.
 - [x] A non-trivial issue that touches 3 or more modules and has no associated Spec or blueprint gets, in the plan, the suggestion `consider /vetor:blueprint #<N>`. It does not leave the batch for that alone.
-- [ ] `/vetor:now` suggests `/vetor:blueprint` when there is no dispatchable issue and there are issues with `needs-blueprint` or epics without a blueprint. The `needs-blueprint` half ships; epics without a blueprint: #807.
+- [x] `/vetor:now` suggests `/vetor:blueprint` when there is no dispatchable issue and there are issues with `needs-blueprint` or epics with no blueprint or Spec. An epic is an open issue of type `Epic` when the repository owner has that type, otherwise an open issue with at least one sub-issue; title prefixes do not count. It has no blueprint or Spec when its body references neither a `docs/blueprints/` path or `blueprint:<slug>` nor a `docs/specs/` path or `spec:<slug>`.
 
 ### RF-09 - Save point and resume
 

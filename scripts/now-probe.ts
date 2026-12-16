@@ -31,6 +31,61 @@ async function countOpenIssues(
   }
 }
 
+const EPICS_QUERY =
+  "query($o:String!,$n:String!){repository(owner:$o,name:$n){issueTypes(first:20){nodes{name}} " +
+  "issues(states:OPEN,first:100){nodes{number body issueType{name} subIssues(first:1){totalCount}}}}}";
+// A blueprint or Spec reference in the epic body means the design exists (#807).
+const DESIGN_REFERENCE = /docs\/(blueprints|specs)\/|\b(blueprint|spec):[\w-]/i;
+
+/**
+ * Open epics with no blueprint or Spec reference. An epic is an issue of type `Epic` when the
+ * repository has that type, otherwise an issue with sub-issues. `null` when the lookup fails.
+ */
+async function countEpicsWithoutBlueprint(
+  executor: CommandExecutor,
+  cwd: string,
+): Promise<number | null> {
+  const repo = (await optional(executor, "gh", [
+    "repo",
+    "view",
+    "--json",
+    "nameWithOwner",
+    "-q",
+    ".nameWithOwner",
+  ], cwd))
+    ?.trim();
+  if (!repo || !repo.includes("/")) return null;
+  const [owner, name] = repo.split("/");
+  const text = await optional(executor, "gh", [
+    "api",
+    "graphql",
+    "-F",
+    `o=${owner}`,
+    "-F",
+    `n=${name}`,
+    "-f",
+    `query=${EPICS_QUERY}`,
+  ], cwd);
+  if (text === null) return null;
+  try {
+    const repository = JSON.parse(text).data.repository;
+    const hasEpicType = repository.issueTypes.nodes.some((t: { name: string }) =>
+      t.name === "Epic"
+    );
+    const nodes: {
+      body?: string;
+      issueType?: { name: string } | null;
+      subIssues?: { totalCount: number };
+    }[] = repository.issues.nodes;
+    return nodes.filter((issue) =>
+      (hasEpicType ? issue.issueType?.name === "Epic" : (issue.subIssues?.totalCount ?? 0) > 0) &&
+      !DESIGN_REFERENCE.test(issue.body ?? "")
+    ).length;
+  } catch {
+    return null;
+  }
+}
+
 async function optional(executor: CommandExecutor, command: string, args: string[], cwd: string) {
   try {
     return await executor(command, args, cwd);
@@ -136,6 +191,8 @@ export function recommendNextStep(state: {
   dispatchableIssues: number | null;
   /** Open issues labeled `needs-blueprint`; only counted when nothing is dispatchable (#727). */
   needsBlueprintIssues?: number | null;
+  /** Open epics with no blueprint or Spec; only counted when nothing is dispatchable (#807). */
+  epicsWithoutBlueprint?: number | null;
   worktrees: string[];
 }): NextStep {
   // Só os worktrees que o Vetor cria (<root>/.claude/worktrees/) contam como trabalho em andamento;
@@ -150,6 +207,10 @@ export function recommendNextStep(state: {
   } else if (state.dispatchableIssues === 0 && (state.needsBlueprintIssues ?? 0) > 0) {
     recommended = "blueprint";
     reason = `nenhuma issue despachável e ${state.needsBlueprintIssues} com needs-blueprint`;
+  } else if (state.dispatchableIssues === 0 && (state.epicsWithoutBlueprint ?? 0) > 0) {
+    recommended = "blueprint";
+    reason =
+      `nenhuma issue despachável e ${state.epicsWithoutBlueprint} epic(s) sem blueprint ou Spec`;
   } else if (state.dispatchableIssues === 0) {
     recommended = "backlog";
     reason = "nenhuma issue despachável";
@@ -261,6 +322,9 @@ export async function probeNow(cwd: string, executor: CommandExecutor = execute)
   const needsBlueprintIssues = dispatchableIssues === 0
     ? await countOpenIssues(executor, cwd, "needs-blueprint")
     : null;
+  const epicsWithoutBlueprint = dispatchableIssues === 0
+    ? await countEpicsWithoutBlueprint(executor, cwd)
+    : null;
   const containerStateText = await optional(executor, "docker", [
     "ps",
     "-a",
@@ -294,6 +358,7 @@ export async function probeNow(cwd: string, executor: CommandExecutor = execute)
     openIssuesTotal,
     dispatchableIssues,
     needsBlueprintIssues,
+    epicsWithoutBlueprint,
     aiMemoryContainerState,
     aiMemory: {
       containerState: aiMemoryContainerState,
@@ -308,6 +373,7 @@ export async function probeNow(cwd: string, executor: CommandExecutor = execute)
       initialized,
       dispatchableIssues,
       needsBlueprintIssues,
+      epicsWithoutBlueprint,
       worktrees,
     }),
   };

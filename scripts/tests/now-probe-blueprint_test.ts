@@ -80,3 +80,91 @@ Deno.test("the probe skips the label query when issues are dispatchable", async 
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+// #807: epics with no blueprint or Spec. The epic is an `Epic` issue type when the owner has it,
+// otherwise an issue with sub-issues.
+const issueNode = (
+  number: number,
+  body: string,
+  issueType: string | null,
+  subIssues: number,
+) => ({
+  number,
+  body,
+  issueType: issueType && { name: issueType },
+  subIssues: { totalCount: subIssues },
+});
+
+const epicExecutor = (types: string[], nodes: unknown[]): CommandExecutor => (_command, args) => {
+  if (args.includes("issue") && args.includes("list")) return Promise.resolve("[]");
+  if (args.includes("repo")) return Promise.resolve("o/r");
+  if (args.includes("graphql")) {
+    return Promise.resolve(JSON.stringify({
+      data: {
+        repository: { issueTypes: { nodes: types.map((name) => ({ name })) }, issues: { nodes } },
+      },
+    }));
+  }
+  return Promise.reject(new Error("mock fallback"));
+};
+
+const probeEpics = async (executor: CommandExecutor) => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(`${dir}/.claude/vetor`, { recursive: true });
+    await Deno.writeTextFile(`${dir}/.claude/vetor/config.json`, "{}");
+    return await probeNow(dir, executor);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+};
+
+Deno.test("an epic with no blueprint or Spec recommends the blueprint", () => {
+  const step = recommendNextStep({
+    initialized: true,
+    dispatchableIssues: 0,
+    epicsWithoutBlueprint: 2,
+    worktrees: ["/r"],
+  });
+  assertEquals(step.recommended, "blueprint");
+  assert(step.reason.includes("epic"));
+});
+
+Deno.test("an epic detected only by sub-issues counts when the owner has no Epic type", async () => {
+  const probed = await probeEpics(
+    epicExecutor(["Task", "Bug"], [
+      issueNode(1, "no design", null, 3),
+      issueNode(2, "plain", "Task", 0),
+    ]),
+  );
+  assertEquals(probed.epicsWithoutBlueprint, 1);
+  assertEquals(probed.nextStep.recommended, "blueprint");
+});
+
+Deno.test("with an Epic type, only issues of that type count", async () => {
+  const probed = await probeEpics(
+    epicExecutor(["Epic"], [issueNode(1, "x", "Epic", 0), issueNode(2, "x", "Task", 4)]),
+  );
+  assertEquals(probed.epicsWithoutBlueprint, 1);
+});
+
+Deno.test("an epic that links a Spec or blueprint gets no suggestion", async () => {
+  const probed = await probeEpics(epicExecutor(["Task"], [
+    issueNode(1, "see docs/specs/x.md", null, 2),
+    issueNode(2, "blueprint:system", null, 2),
+    issueNode(3, "see docs/blueprints/a.md", null, 2),
+    issueNode(4, "spec:foo", null, 2),
+  ]));
+  assertEquals(probed.epicsWithoutBlueprint, 0);
+  assertEquals(probed.nextStep.recommended, "backlog");
+});
+
+Deno.test("a failed epic lookup is unknown and never breaks the probe", async () => {
+  const executor: CommandExecutor = (_c, args) => {
+    if (args.includes("issue") && args.includes("list")) return Promise.resolve("[]");
+    return Promise.reject(new Error("graphql down"));
+  };
+  const probed = await probeEpics(executor);
+  assertEquals(probed.epicsWithoutBlueprint, null);
+  assertEquals(probed.nextStep.recommended, "backlog");
+});
