@@ -210,7 +210,7 @@ export function recommendNextStep(state: {
   } else if (state.dispatchableIssues === 0 && (state.epicsWithoutBlueprint ?? 0) > 0) {
     recommended = "blueprint";
     reason =
-      `nenhuma issue despachável e ${state.epicsWithoutBlueprint} epic(s) sem blueprint ou Spec`;
+      `no dispatchable issue and ${state.epicsWithoutBlueprint} epic(s) with no blueprint or Spec`;
   } else if (state.dispatchableIssues === 0) {
     recommended = "backlog";
     reason = "nenhuma issue despachável";
