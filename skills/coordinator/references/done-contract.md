@@ -54,6 +54,13 @@ Budget: 300 turns, 24 h
   a malformed section or an issue lookup that fails or exceeds 10 s also stops it, naming the issue.
   `verify-status` only warns in those two cases.
 
+## Judge approval limits
+
+The test-change approval (`decision-inbox resolve --approve-judge-changes`) is kept in
+`<status>.judge-approvals` next to the status file; it lasts the life of the branch and
+`clean-status` removes it. It guards against accidental test edits, not a hostile worker: a
+hand-written line in that file is accepted.
+
 ## Whole-outcome request
 
 When the user hands over one paragraph describing an outcome instead of a list of issues, read

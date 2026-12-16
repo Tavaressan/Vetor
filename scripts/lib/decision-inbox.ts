@@ -7,7 +7,11 @@
 // `Blocked on`/`Options`/`Recommendation` e acrescenta `Suspended at`, `Worktree` e `Timeout`, o
 // bastante para reconstruir a inbox se o JSON for apagado ou corrompido.
 
-import { formatJudgeApprovalLine, judgeApprovalLineFromStatus } from "./judge-changes.ts";
+import {
+  appendJudgeApproval,
+  formatJudgeApprovalLine,
+  judgeApprovalLineFromStatus,
+} from "./judge-changes.ts";
 import { run } from "./project.ts";
 import { statusFilePath } from "./status.ts";
 
@@ -363,6 +367,11 @@ export function resolveDecision(input: ResolveInput): InboxDecision {
   if (judgeApproval) resumedLines.push(judgeApproval);
   const resumed = `${resumedLines.join("\n")}\n`;
 
+  // Durable copy first: if the append fails, the inbox entry is still there. Workers and
+  // `prepare` rewrite the status file; the sidecar is never rewritten.
+  if (!input.optimistic && input.judgeChangesApproved !== undefined && judgeApproval) {
+    appendJudgeApproval(statusFile, judgeApproval);
+  }
   inbox.pendingDecisions = inbox.pendingDecisions.filter((candidate) => candidate.id !== id);
   writeInbox(root, inbox);
   writeAtomic(statusFile, resumed);

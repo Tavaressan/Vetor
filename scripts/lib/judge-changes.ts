@@ -20,6 +20,9 @@
  *     Judge changes approved: <path>[, <path> ...] (decision <id>)
  *   into the worker status file. Only that exact form is accepted from the status file;
  *   `Allowed judge changes:` in the status file is ignored.
+ * Because workers and `prepare` rewrite the status file, the Decision Inbox also appends each
+ * approval line to a sidecar next to it (`<status>.judge-approvals`), which nothing rewrites.
+ * `judge-scan` reads both; approvals accumulate across decisions.
  * The PR body lists the approved judge changes when the gate passes because of an approval.
  *
  * Threat model: this guards against a worker accidentally weakening the check that judges it.
@@ -182,6 +185,17 @@ export function formatJudgeApprovalLine(paths: string, decisionId: string): stri
     `(decision ${decisionId})`;
 }
 
+/** Sidecar that keeps approvals across status-file rewrites: `<status>.md` -> `<status>.judge-approvals`. */
+export function judgeApprovalsPath(statusFile: string): string {
+  return `${statusFile.replace(/\.md$/, "")}.judge-approvals`;
+}
+
+/** Appends an approval line to the sidecar, keeping the earlier approvals. */
+export function appendJudgeApproval(statusFile: string, line: string): void {
+  const path = judgeApprovalsPath(statusFile);
+  Deno.writeTextFileSync(path, `${line}\n`, { append: true });
+}
+
 /** Returns the Decision Inbox approval line from a status file, if any. */
 export function judgeApprovalLineFromStatus(content: string): string | undefined {
   return content.replace(/\r\n/g, "\n").split("\n").find((line) => STATUS_APPROVAL_LINE.test(line));
@@ -254,6 +268,13 @@ async function main(): Promise<void> {
       approved.push(...approvedJudgeChangesFromStatus(await Deno.readTextFile(statusFile)));
     } catch {
       // Missing/unreadable status file means no approval from status.
+    }
+    try {
+      approved.push(
+        ...approvedJudgeChangesFromStatus(await Deno.readTextFile(judgeApprovalsPath(statusFile))),
+      );
+    } catch {
+      // No sidecar means no durable approval.
     }
   }
 
