@@ -36,12 +36,12 @@ One line per contract, naming both parts: `A -> B: <what crosses, in which form>
 
 The thinnest end-to-end slice that proves the parts connect. It is built first.
 
-## Milestones
+## Delivery steps
 
-| Milestone | Parts changed |
-| --------- | ------------- |
+| Step | Parts changed |
+| ---- | ------------- |
 
-Each milestone names at least one part from the Parts table.
+Each delivery step names at least one part from the Parts table.
 
 ## Decisions and discarded alternatives
 
