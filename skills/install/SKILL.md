@@ -54,8 +54,8 @@ O Vetor executa seus scripts com Deno. Confirme que ele está disponível:
 deno --version
 ```
 
-Se o comando falhar, **pare** e instrua a instalação — sem Deno, o hook de segurança e a preparação
-de dependências dos worktrees não funcionam:
+Se falhar, **pare** e instrua a instalação — sem Deno, o hook de segurança e a preparação de
+dependências dos worktrees não funcionam:
 - macOS/Linux: `curl -fsSL https://deno.land/install.sh | sh`
 - Windows: `winget install DenoLand.Deno`
 
@@ -74,8 +74,7 @@ for entry in '.claude/vetor/status/' '.claude/vetor/metrics/' '.claude/vetor/dec
 done
 ```
 
-A entrada no `.gitignore` é idempotente — este passo substitui qualquer ajuste de gitignore por
-worker.
+A entrada no `.gitignore` é idempotente e substitui qualquer ajuste de gitignore por worker.
 
 ### 2 — Detectar o projeto (`module-test-map.md` + `config.json` + rules)
 
@@ -86,8 +85,8 @@ rules de convenção do projeto:
 deno run -A "$SKILL_DIR/../../scripts/detect-project.ts" [--force]
 ```
 
-Repasse o `--force` recebido nos args. A guarda é **por arquivo**: sem `--force`, cada arquivo que já
-existe é preservado (o JSON de saída informa o que foi criado e o que foi pulado).
+Repasse o `--force` recebido nos args. A guarda é **por arquivo**: sem `--force`, cada arquivo existente é
+preservado (o JSON de saída informa o que foi criado e o que foi pulado).
 
 O script grava:
 - `.claude/vetor/module-test-map.md` — comandos de teste por módulo e mapeamento por prefixo de path. Quando a raiz possui runtime detectado, ela é sempre incluída como módulo (`./`). Subdiretórios ignorados pelo `.gitignore` (verificados via `git check-ignore`) nunca viram módulos falsos positivos. Em projetos Node sem script `test` no `package.json`, o comando é composto a partir dos scripts de validação presentes (ex.: `npm run lint && npm run build`) com anotação no mapa de ausência de suíte de testes dedicada; caso nenhum script sirva, grava `AJUSTE:` explícito em vez de um comando inválido;
@@ -106,11 +105,11 @@ O script grava:
   um arquivo daquele tipo. Só há rules para projetos Deno e Node; nos demais runtimes o script não
   gera nenhuma.
 
-Cada linha de uma rule corresponde a um fato lido do repositório (`deno.json`, `package.json`,
-arquivos de config). O que não foi detectado não vira regra.
+Cada linha de uma rule é um fato lido do repositório (`deno.json`, `package.json`, arquivos de
+config). O que não foi detectado não vira regra.
 
-Se o runtime sair como `unknown`, avise o usuário de que o `module-test-map.md` precisa de ajuste
-manual — as skills de teste dependem dele.
+Se o runtime sair como `unknown`, avise que o `module-test-map.md` precisa de ajuste manual — as
+skills de teste dependem dele.
 
 O JSON de saída inclui `configStatus` (`created` | `updated` | `unchanged`), o estado do
 `config.json` separado do `status` (que se refere só ao `module-test-map.md`), e um campo `knowledge` (`{"status": ..., "label": ...}`) com o estado do
@@ -119,8 +118,7 @@ Ausência do bloco `knowledge` em `config.json` (ou de `config.json` inteiro) nu
 `✓ Filesystem`, sempre funcional sem configuração adicional. Só vira `○ Disabled` com
 `knowledge.enabled: false` explícito, e `✓ Obsidian` com `knowledge.provider: "obsidian"` explícito.
 
-Ausência do bloco `delegation` também nunca é erro: sem `delegation.preferredRuntime` configurado,
-a seleção do runtime de delegação (Gemini/OpenCode/Codex) segue puramente por disponibilidade no
+Ausência do bloco `delegation` também nunca é erro: sem `delegation.preferredRuntime`, a seleção do runtime de delegação (Gemini/OpenCode/Codex) segue puramente por disponibilidade no
 PATH e, se ambígua (2+ candidatos), por anuência explícita — ver algoritmo completo em
 `delegate-to-runtime.md` §2.
 
@@ -131,17 +129,16 @@ uma sessão — diferente de `.claude/rules/vetor/`, que só entra em contexto s
 desenvolvedor (ou agente) que abre esses arquivos deve ficar sabendo, sem já conhecer o Vetor de
 antemão, que o plugin está instalado e como invocar suas skills/agentes.
 
-Para cada um de `CLAUDE.md` e `AGENTS.md` que já exista na raiz do projeto-alvo, rode:
+Para cada `CLAUDE.md`/`AGENTS.md` que já exista na raiz do projeto-alvo, rode:
 
 ```bash
 deno run -A "$SKILL_DIR/../../scripts/inject-capabilities-doc.ts" <caminho-do-arquivo>
 ```
 
 O script acha o bloco delimitado por `<!-- vetor:capabilities:start -->` / `<!-- vetor:capabilities:end -->`
-e o substitui; se o bloco ainda não existir, insere no fim do arquivo; se o arquivo não existir, não
-faz nada — **nunca crie `CLAUDE.md`/`AGENTS.md` do zero**, isso é convenção de onboarding do
-projeto-alvo, não algo que o Vetor deva opinar. Rodar `/vetor:install` de novo é idempotente: o bloco é
-atualizado no lugar, sem duplicar e sem exigir `--force`.
+e o substitui; se o bloco não existir, insere no fim do arquivo; se o arquivo não existir, não faz
+nada — **nunca crie `CLAUDE.md`/`AGENTS.md` do zero**, isso é convenção de onboarding do projeto-alvo. Rodar `/vetor:install` de novo é idempotente: o bloco é
+atualizado no lugar, sem duplicar nem exigir `--force`.
 
 **Prevenção de duplicidade com `@AGENTS.md`:** antes de injetar em `CLAUDE.md`, o script
 verifica se o arquivo importa `AGENTS.md` (ex.: linha `@AGENTS.md` ou `@./AGENTS.md`, padrão em projetos
@@ -150,10 +147,10 @@ o bloco é injetado apenas no `AGENTS.md`, evitando que o Claude Code carregue a
 
 O conteúdo do bloco é fixo e definido em uma única fonte — a constante `CAPABILITIES_BODY` em
 `scripts/inject-capabilities-doc.ts` — para não divergir entre execuções nem exigir que o agente
-redija prosa a cada `/vetor:install`. É um resumo sucinto (não duplica o conteúdo completo dos `SKILL.md`):
-título curto, lista das skills/agentes com o comando de invocação e, entre parênteses, o nome do
-agente/skill correspondente. Se novas skills forem adicionadas ao plugin, atualize a constante — não
-gere a lista ad hoc na hora de rodar `/vetor:install`.
+redija prosa a cada `/vetor:install`. É um resumo sucinto (não duplica os `SKILL.md`): título curto
+e lista das skills/agentes com o comando de invocação e, entre parênteses, o nome do agente/skill
+correspondente. Se novas skills forem adicionadas ao plugin, atualize a constante — não gere a lista
+ad hoc.
 
 ### 2.c — Oferecer o escopo do ai-memory (`.ai-memory.toml`, opcional)
 
@@ -165,8 +162,8 @@ criar esse marcador na raiz do projeto-alvo; ele **não** cria nem inicia o cont
 1. Se `.ai-memory.toml` já existir na raiz, não toque nele — nem com `--force`: o escopo declarado
    pertence ao usuário. Registre "já existia" e siga para o passo 3.
 2. Caso contrário, faça uma única pergunta via `AskUserQuestion` (criar / pular). Pular é seguro: sem
-   o marcador, as skills simplesmente não consultam o ai-memory. Registre "recusado" e siga.
-3. Em "criar", peça ao usuário `workspace` e `project` — nunca os adivinhe. Como sugestão editável:
+   o marcador, as skills não consultam o ai-memory. Registre "recusado" e siga.
+3. Em "criar", peça `workspace` e `project` — nunca os adivinhe. Como sugestão editável:
    `default` para o `workspace` e, para o `project`, o caminho do remote `origin` sem o host com `/`
    trocado por `-` (`github.com/acme/api` → `acme-api`) ou, sem remote, o nome da pasta raiz.
 4. Valide os dois valores: não podem conter `/`, `\`, espaço em branco ou caracteres de controle
@@ -180,11 +177,11 @@ project = "<project>"
 ```
 
 O ai-memory recomenda versionar o arquivo para que todo checkout e worktree resolva o mesmo escopo;
-o passo 2 dos próximos passos (§3) já cobre o commit.
+o passo 2 dos próximos passos (§3) cobre o commit.
 
 ### 2.d — Preparar permissões para fluxos autônomos (opcional, só Claude Code)
 
-Fora do Claude Code, registre "não se aplica" e siga. No Claude Code, siga a seção "Procedimento
+Fora do Claude Code, registre "não se aplica". No Claude Code, siga a seção "Procedimento
 do install" de `../shared/references/autonomous-permissions.md`: ela checa as regras mínimas, só as
 acrescenta com anuência e sem alterar nada do que existe, e recomenda `/auto-mode-setup` e
 `/fewer-permission-prompts` sem dispará-los.
@@ -222,6 +219,10 @@ Workers on user-visible issues run the app through `.claude/vetor/verify-recipe.
 
 Follow `references/delegation.md`.
 
+### 2.h — Offer to turn off claude.ai connectors (optional, Claude Code only)
+
+Follow `references/connectors.md`.
+
 ### 3 — Exibir Sumário de Configuração e Próximos Passos
 
 Após a criação/validação dos arquivos, exiba uma mensagem informativa clara e amigável para o desenvolvedor:
@@ -244,6 +245,7 @@ Arquivos configurados:
 - [<x ou ->] Label `needs-blueprint` <created | already existed | declined | not applicable>
 - [<x ou ->] Verify recipe `.claude/vetor/verify-recipe.md` <created | already existed | declined | not applicable (no runnable app)>
 - [<x ou ->] Delegation <saved: runtime | already set | declined | none detected | headless>
+- [<x ou ->] claude.ai connectors <off in this project (undo: delete the key) | already configured | declined | not applicable>
 - [<x ou ->] Permissões para fluxos autônomos <acrescentadas em settings.json | acrescentadas em settings.local.json | já configuradas | recusado | não se aplica>
 
 Próximos passos recomendados:
@@ -260,8 +262,8 @@ Próximos passos recomendados:
 ```
 
 Se o script pulou algum arquivo por já existir, diga qual — e que só `--force` o sobrescreve. Reporte
-também o resultado do passo 2.b: se o bloco de capacidades foi inserido, atualizado, ignorado por importar `@AGENTS.md`, ou se nenhum
-`CLAUDE.md`/`AGENTS.md` foi encontrado na raiz (nesse caso, nenhuma ação foi tomada).
+também o resultado do passo 2.b: bloco inserido, atualizado, ignorado por importar `@AGENTS.md`, ou
+nenhum `CLAUDE.md`/`AGENTS.md` na raiz (nenhuma ação tomada).
 
 ---
 
