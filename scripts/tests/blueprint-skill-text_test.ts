@@ -27,9 +27,9 @@ Deno.test("decision IDs are sequential with no gaps", () => {
   assertMatch(template, /D1/);
 });
 
-Deno.test("every milestone names the parts it changes", () => {
-  assertMatch(skill, /every milestone[^\n]*Parts/i);
-  assertMatch(template, /\| Milestone \| Parts changed \|/);
+Deno.test("every delivery step names the parts it changes", () => {
+  assertMatch(skill, /every delivery step[^\n]*Parts/i);
+  assertMatch(template, /\| Step \| Parts changed \|/);
 });
 
 Deno.test("the metrics step passes --outcome", () => {

@@ -37,9 +37,9 @@ flowchart LR
 
 One note, one edit, pushed from Client to Server and back.
 
-## Milestones
+## Delivery steps
 
-| Milestone | Parts changed |
+| Step | Parts changed |
 | --------- | ------------- |
 | M1 | Client, Server |
 
@@ -120,7 +120,7 @@ Deno.test("prose that only mentions deferral is not a contract", () => {
 });
 
 Deno.test("a deferred entry counts as a decision, an open item does not", () => {
-  const deferred = without("Skeleton slice", "Deferred to milestone 1: decided with the API.");
+  const deferred = without("Skeleton slice", "Deferred to delivery step 1: decided with the API.");
   assertEquals(validateBlueprint(deferred).gaps, []);
   const open = without("Skeleton slice", "⚠️ ABERTO: which slice?");
   assertEquals(locations(open), ["Skeleton slice"]);

@@ -107,7 +107,7 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [x] The template has the sections: Starting point; End point (scenarios); Out of scope and budget; Parts and boundaries (with a Mermaid diagram and an owner per part); Contracts between parts; Skeleton slice; Milestones; Decisions and discarded alternatives; Risks; Open questions; Derived items.
+- [x] The template has the sections: Starting point; End point (scenarios); Out of scope and budget; Parts and boundaries (with a Mermaid diagram and an owner per part); Contracts between parts; Skeleton slice; Delivery steps; Decisions and discarded alternatives; Risks; Open questions; Derived items.
 - [x] Gaps use `⚠️ ABERTO`, as in Specs.
 - [x] Persistence uses the Knowledge Provider (`knowledge-docs.ts` with `type: blueprint`), through a CLI subcommand that accepts a type, and never overwrites silently (same `update`/`create-new`/`cancel` rule as the Spec).
 - [x] The document fits in up to 3 pages (~1,500 words). Above that, the skill warns that the level of detail belongs to a Spec and suggests moving the excess into Specs.
@@ -128,10 +128,11 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Priority:** Must
 
-**Description:** With the blueprint approved by the user, the skill proposes the derived items and creates what is approved.
+**Description:** With the blueprint approved by the user, the skill proposes the derived items and creates what is approved. One blueprint, one epic: the blueprint is the design (document), the epic is the execution tracker (issue).
 
 **Acceptance Criteria:**
 
+- [x] **Delivery steps:** each delivery step becomes a sub-issue of the epic, ordered by `blocked_by`, skeleton slice first. No GitHub Milestone is created per step; one for the whole epic is offered only when the user asks.
 - [x] **Epic:** a tracking issue that references the blueprint. With a seed (RF-01), the seed issue itself becomes the epic, with an updated body and the original content preserved.
 - [x] **Specs:** one Spec proposal per part that needs detailed requirements. Approved Specs are generated through the `/vetor:spec` flow, with the blueprint as context and the part's contract copied into the contract section.
 - [x] **Issues:** generated through the `/vetor:backlog` flow, with the blueprint as documentary anchor, the skeleton slice as the first issue and the others blocked by it (`blocked_by`), per `skeleton-first-tracked-placeholders`.
@@ -149,7 +150,7 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 **Acceptance Criteria:**
 
 - [x] The skill looks for related open issues with the same duplicate check as the backlog (§4).
-- [x] Each related issue is proposed as a sub-issue of the epic under a blueprint milestone, with the applicable dependencies.
+- [x] Each related issue is proposed as a sub-issue of the epic under a blueprint delivery step, with the applicable dependencies.
 - [x] An existing issue broader than one part is flagged as a candidate for splitting, without being changed automatically.
 - [x] No existing issue is closed, renamed or rewritten without explicit approval.
 
@@ -163,7 +164,7 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 - [x] In the coordinator's Phase 1 triage, an issue with the `needs-blueprint` label (when it exists in the repository) leaves the batch as `SKIPPED (needs a blueprint)`, with no micro-spec.
 - [x] A non-trivial issue that touches 3 or more modules and has no associated Spec or blueprint gets, in the plan, the suggestion `consider /vetor:blueprint #<N>`. It does not leave the batch for that alone.
-- [ ] `/vetor:now` suggests `/vetor:blueprint` when there is no dispatchable issue and there are issues with `needs-blueprint` or epics without a blueprint. The `needs-blueprint` half ships; epics without a blueprint: #807.
+- [x] `/vetor:now` suggests `/vetor:blueprint` when there is no dispatchable issue and there are issues with `needs-blueprint` or epics with no blueprint or Spec. An epic is an open issue of type `Epic` when the repository owner has that type, otherwise an open issue with at least one sub-issue; title prefixes do not count. It has no blueprint or Spec when its body references neither a `docs/blueprints/` path or `blueprint:<slug>` nor a `docs/specs/` path or `spec:<slug>`.
 
 ### RF-09 - Save point and resume
 
@@ -262,7 +263,7 @@ Blueprint: `draft` (written with open questions) → `approved` (the user approv
 ## Data
 
 - Document: `docs/blueprints/<slug>.md`, frontmatter `id: blueprint:<slug>`, `type: blueprint`, `project`, `status`, `created`, `updated`, and `seed: #<N>` when there is a seed.
-- "Derived items" section: epic, Specs (`spec:<slug>`) and issues (`#<N>`), with the milestone of each.
+- "Derived items" section: epic, Specs (`spec:<slug>`) and issues (`#<N>`), with the delivery step of each.
 
 ## Integrations / Dependencies
 

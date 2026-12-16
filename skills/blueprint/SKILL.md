@@ -110,13 +110,13 @@ midway, offer to save a draft with `status: draft` and the open questions marked
    with the harness question tool (fallback: `../shared/references/harness-capabilities.md` §2.4),
    with 2 or 3 options and the recommended one first. Anchor each option on facts you measured or
    read, and never invent numbers. An item may instead be explicitly deferred with the place where
-   it gets settled ("Deferred to milestone N: ...", "Deferred to implementation: ..."). If the
+   it gets settled ("Deferred to delivery step N: ...", "Deferred to implementation: ..."). If the
    answer goes against the recommended option, record the trade-off and a mitigation in the
    decision.
 2. Read `references/template.md` and write the document once, in one pass, at about 1,500 words at
    most. Above that, warn that the detail belongs to a Spec and suggest moving the excess to Specs.
    Number decisions D1..Dn with no gaps: renumber when one is merged or dropped, or keep it as "Dx —
-   withdrawn: <reason>". Every milestone names the part(s) of the Parts table it changes; if it
+   withdrawn: <reason>". Every delivery step names the part(s) of the Parts table it changes; if it
    belongs to none, add that asset or tooling as a part, or say so explicitly.
 3. Status: `status: approved` is allowed only when no `⚠️ ABERTO` item remains outside a "Deferred"
    entry; otherwise write `status: draft` and say why.

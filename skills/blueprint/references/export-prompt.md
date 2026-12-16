@@ -37,8 +37,8 @@ One line per contract.
 ## Skeleton slice
 The thinnest end-to-end slice that proves the parts connect. It is built first.
 
-## Milestones
-| Milestone | Parts changed |   (each milestone names at least one part)
+## Delivery steps
+| Step | Parts changed |   (each delivery step names at least one part)
 
 ## Decisions and discarded alternatives
 D1..Dn: the chosen architecture, why, what would make it wrong, and the alternatives not chosen.
