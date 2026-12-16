@@ -108,10 +108,18 @@ full-suite-at-milestones instead of scoped tests.
 ## Update: measured baseline, Part B inventory and Part A protocol (2026-12-15)
 
 This section supersedes the "Still open" items above for the worker baseline, hook latency,
-coordinator overhead and duplication. Raw per-worker numbers are in
+coordinator overhead and duplication. Raw numbers are in
 [`vetor-overhead-and-cycle-length/results/workers-2026-12-15.json`](vetor-overhead-and-cycle-length/results/workers-2026-12-15.json).
-The scripts that produced them are next to it: `transcript-stats.ts` (transcripts) and
-`hook-bench.sh` (hook latency).
+Two kinds of numbers appear below:
+
+- **Reproducible:** the per-worker rows (`workers` key of the JSON) come from
+  `transcript-stats.ts`, the hook latency tables from `hook-bench.sh`, the static context from
+  `deno task budget`, and the PR review counts from `gh pr view`.
+- **Ad hoc:** the coordinator session table, hook calls per worker and their share of active
+  time, the `safety-check` denials, the `worker-metrics.ts` undercount, the `workers.jsonl`
+  figures, the duplication counts and the `general-purpose` first-turn context were computed with
+  one-off queries. Their values and a one-line method each are under the `adHoc` key of the same
+  JSON; the scripts above do not reproduce them. They are marked *(ad hoc)* where they appear.
 
 ### Method
 
@@ -119,7 +127,7 @@ The scripts that produced them are next to it: `transcript-stats.ts` (transcript
   `vetor:issue-worker` dispatched between 2026-12-13 and 2026-12-15 whose issue has a merged PR
   (n = 37), plus the #692 spike worker (n = 1); 65 `vetor:code-review` subagents; the four
   top-level sessions that dispatched workers. (2) `.claude/vetor/metrics/workers.jsonl` written by
-  `worker-metrics.ts` (27 records, 21 issues). (3) The merged PRs and their last
+  `worker-metrics.ts` (27 records, 21 issues; *ad hoc*). (3) The merged PRs and their last
   `Code Review (Vetor)` comment, via `gh pr view`. (4) `deno task budget`. (5) `hook-bench.sh`.
 - **Privacy.** Only counts are published. No prompt, message, tool input or tool output text.
 - **Tool-call categories** (heuristic, `category()` in `transcript-stats.ts`): `status` (any call
@@ -153,11 +161,11 @@ Medians per cell. There are no `chore` or `refactor` workers in the window.
 
 - **Pass rate at ship:** 37 of 37 PRs merged. Every last review comment reports 0 blockers; 9 PRs
   (the #742–#754 batch and #783) have no review comment.
-- **Outcomes** (`workers.jsonl`, 27 records): `GREEN` 26, `BLOCKED_WAITING` 1 (#722),
+- **Outcomes** (`workers.jsonl`, 27 records, *ad hoc*): `GREEN` 26, `BLOCKED_WAITING` 1 (#722),
   `FAILED_MAX_ITERATIONS` 0. The highest `Iteration:` reached is 2 of 5.
 - **Caps:** median 20 turns against `maxTurns: 120`. 3 of 38 workers used 60 or more turns (all on
   Opus) and 1 reached 120 or more (the #692 spike, 125). The 5-iteration budget never bound.
-- **Interventions:** 6 of 21 issues in `workers.jsonl` have two records, meaning the worker was
+- **Interventions** (*ad hoc*): 6 of 21 issues in `workers.jsonl` have two records, meaning the worker was
   resumed after its first stop; 5 of them are the #784–#790 batch, whose reviews ran two rounds.
   The coordinator asked the user 3 to 15 questions per session (table below).
 - **Model tiers:** Opus workers used about 2× the turns, 4.5× the output tokens and 5× the cached
@@ -178,20 +186,27 @@ Static (`deno task budget`, characters / 4, 2026-12-15 on `f41ad4a`):
 | `ship` mandatory | 9374 | 2678 | 2752 |
 | `code-review` | 1754 | 1748 | 1748 |
 
-Measured (first assistant turn: input + cache read + cache creation tokens, so everything the model
-saw before acting):
+All values in this table are **estimated tokens** as `skill-budget.ts` reports them
+(`estimateTokens` = characters / 4, not calibrated against a tokenizer). For example
+`agents/issue-worker.md` is 13352 characters and `skills/fix/SKILL.md` 18259 characters, which
+the tool reports as 3249 and 4417 tokens after stripping frontmatter.
 
-| Agent | n | Median first-turn context | Vetor's static share |
+Measured (first assistant turn: input + cache read + cache creation tokens as reported by the API,
+so everything the model saw before acting):
+
+| Agent | n | Median first-turn context (API tokens) | Vetor's mandatory text (estimated tokens, chars / 4) |
 |---|---:|---:|---:|
-| `vetor:issue-worker` | 38 | 30088 (range 29794–35652) | ~9954 |
-| `vetor:code-review` | 65 | 8913 | ~1748 |
-| `general-purpose` (no Vetor text, all tools) | 16 | 33228 | 0 |
+| `vetor:issue-worker` | 38 | 30088 (range 29794–35652) | 9954 |
+| `vetor:code-review` | 65 | 8913 | 1748 |
+| `general-purpose` (no Vetor text, all tools; *ad hoc*) | 16 | 33228 | 0 |
 
-- Vetor's own mandatory text is about a third of what the worker reads before its first action. The
-  other ~20k is the harness: system prompt, tool schemas, the skill listing and MCP tool
-  definitions. **Inference, not isolated:** `code-review` has 5 tools and sees ~7k of harness text;
+- Vetor's own mandatory text is roughly a third (9954 / 30088 ≈ 33%) of what the worker reads
+  before its first action. **Estimate:** the two columns use different units (characters / 4
+  against API tokens), so the share is approximate. The remaining ~20k is attributed to the harness (system prompt,
+  tool schemas, the skill listing and MCP tool definitions). **Inference, not isolated:** `code-review` has 5 tools and sees ~7k of harness text;
   the worker's allowlist adds `Edit`, `Skill` and three memory MCP tools.
-- Workers almost never open on-demand references: 2 plugin reference reads in 1304 tool calls, and
+- Workers almost never open on-demand references: 2 plugin reference reads in 1304 tool calls
+  (heuristic categories, see Method), and
   0 memory MCP calls (this repository has no `.ai-memory.toml`). The static "on demand" columns
   overstate the worker's real load.
 - **Verdict:** keep the worker text (already cut 24% since the baseline). **Measure** the allowlist
@@ -217,8 +232,11 @@ All 38 workers, 1304 tool calls:
 | refread | 2 | 0.2% |
 | other | 1 | 0.1% |
 
-- Per worker: median 4 ceremony-only turns, **20.8% of turns** (p90 36.4%) and **22.6% of the
-  tokens processed**, because each of those turns re-reads the whole context.
+- Per worker: median 4 ceremony-only turns, **20.8% of turns** (median of per-worker shares, p90
+  36.4%). **Estimate:** those turns account for a median per-worker share of **22.6% of the tokens
+  processed** (input, cache read, cache creation and output of those messages over the worker's
+  total), because each of them re-reads the whole context. The share of cost depends on cache
+  pricing and is not computed here.
 - One worker (#787) ran `verify-status` 14 times; the median is 2.
 - **Protects:** a terminal status the coordinator can trust (#72, #559), `Tested: <sha>` so
   `ship --prepare` does not rerun the suite, progress visibility for the coordinator.
@@ -227,13 +245,14 @@ All 38 workers, 1304 tool calls:
   `verify-status` checks in the same call turns the `GREEN` path from 2–3 turns into 1. The worker
   can also skip its inaugural `RUNNING` write when the coordinator already created the file, which
   `issue-coordinator-dispatch.md` requires before every dispatch. Expected saving: 2–3 turns per
-  worker (10–15%), to be confirmed with `transcript-stats.ts` after the change. The invariants stay:
+  worker (10–15%; an estimate from the medians above), to be confirmed with `transcript-stats.ts` after the change. The invariants stay:
   `verify-status` still runs and still rejects a non-terminal status.
 
 #### B3. Hook latency
 
-`hook-bench.sh`, 20 runs per row, AMD Ryzen 5 5600G, Deno 2.9.8, two runs on different
-minutes (other workers were running):
+`hook-bench.sh`, 20 calls per row, x86_64 Linux desktop, Deno 2.9.8. Each range is the lowest and
+highest median of **two benchmark runs** a few minutes apart while other workers were running, so
+the shim-vs-binary difference rests on two runs per column:
 
 | Call | Through the version-manager shim | Real Deno binary |
 |---|---:|---:|
@@ -243,17 +262,20 @@ minutes (other workers were running):
 | `check-edit.ts`, Edit `.md` | 31–34 ms | 17–21 ms |
 | `check-edit.ts`, Edit `.ts` (`deno check`) | 43–51 ms warm, ~0.5 s cold | 44–54 ms warm |
 
-- Per worker: median 23.5 `PreToolUse` calls (`Bash|Edit|Write`) and 5 `PostToolUse` calls
-  (`Edit|Write`), about **1.1 s of hook time, 0.7% of active time** (max 1.3%).
+- Per worker (*ad hoc*, n = 40 transcripts at query time): median 23.5 `PreToolUse` calls
+  (`Bash|Edit|Write`) and 5 `PostToolUse` calls (`Edit|Write`). **Estimate:** multiplying those
+  counts by the benchmark medians gives about **1.1 s of hook time, about 0.7% of active time**
+  (max 1.3%). Hook time was not measured inside the workers.
 - The 40 ms first estimate in the issue holds. Most of it is Deno startup plus the shim.
-- `safety-check.ts` denied 4 calls in all transcripts. This run hit one false positive: a read-only
+- `safety-check.ts` denied 4 calls in all transcripts (*ad hoc*). This run hit one false positive: a read-only
   `grep` whose pattern contained the push command text was blocked as a push.
 - **Verdict: keep.** Hook latency is not a material cost. A runtime change (#692) could move
   startup cost; that spike is out of scope here.
 
 #### B4. Coordinator
 
-The four sessions that dispatched workers (snapshot on 2026-12-15; session D was still running):
+The four sessions that dispatched workers (*ad hoc*; snapshot on 2026-12-15; session D was still
+running):
 
 | Session | Turns | Turns from `/vetor:coordinator` to first worker | Questions before first worker | Questions total | Status polls | Worker transcripts | Review transcripts | Output tokens (k) | Cache read (M) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -262,9 +284,11 @@ The four sessions that dispatched workers (snapshot on 2026-12-15; session D was
 | C | 151 | 12 | 4 | 7 | 10 | 11 | 19 | 114 | 32.5 |
 | D | 371 | 21 | 2 | 15 | 6 | 11 | 21 | 269 | 79.5 |
 
-- Together the four sessions read **157 M cached tokens**, against 80.8 M for all 39 worker
-  transcripts and 4.1 M for all 65 reviews. A coordinator turn re-reads 150–215 k tokens; a worker
-  turn about 49 k.
+- Together the four sessions read **157 M cached tokens**, against 79.8 M for the 38 sampled
+  workers (sum of `cacheReadTokens` in the JSON) and 4.1 M for all 65 reviews. The four sessions
+  produced 41 worker transcripts; the three outside the sample (issues still open) are not in that
+  sum. A coordinator turn re-reads 150–215 k tokens (cache read / turns per session); a sampled
+  worker turn about 49 k (median per-worker cache read / median turns).
 - Polling is cheap (2–10 status polls per session). Asking is not rare (3–15 questions). The cost
   is the long-lived context: those sessions also hold the conversation, ship and merges, so not all
   of it is dispatch overhead.
@@ -274,11 +298,11 @@ The four sessions that dispatched workers (snapshot on 2026-12-15; session D was
 
 #### B5. Duplication
 
-- **Literal:** shared 8-word sequences (code blocks excluded) are at most 66 between `fix` and
-  `ship`, 65 between `ship` and `coordinator`, 59 between `fix` and `coordinator`, under 10
-  between `issue-worker` and `fix` after #700. That is under ~100 tokens per pair. **Verdict:
+- **Literal** (*ad hoc*): shared 8-word sequences (code blocks excluded) are at most 66 between
+  `fix` and `ship`, 65 between `ship` and `coordinator`, 59 between `fix` and `coordinator`, under
+  5 between `issue-worker` and `fix` after #700. **Estimate:** under ~100 tokens per pair. **Verdict:
   keep.**
-- **Restated rules:** `BLOCKED_WAITING` is mentioned 5 times in `issue-worker.md`, 10 in `fix`
+- **Restated rules** (*ad hoc*): `BLOCKED_WAITING` is mentioned 5 times in `issue-worker.md`, 10 in `fix`
   and 4 in `issue-coordinator-dispatch.md`; the plan-mode ban 4, 2 and 1 times. Each restatement
   is short and sits at a decision point. **Verdict: keep;** revisit only together with B2.
 - **Generated prompts:** a whole-outcome prompt carries the issue body twice, once in the
@@ -287,8 +311,8 @@ The four sessions that dispatched workers (snapshot on 2026-12-15; session D was
 
 #### B6. Defects found in the measurement tooling
 
-- `worker-metrics.ts` **undercounts tool calls by about 20%** (1068 against 1340 unique
-  `tool_use` ids). Claude Code writes one transcript row per content block, and
+- `worker-metrics.ts` **undercounts tool calls by about 20%** (*ad hoc*, 40 finished worker
+  transcripts at query time: 1068 against 1340 unique `tool_use` ids). Claude Code writes one transcript row per content block, and
   `summarizeTranscript` keeps only the last row of each message id, so parallel calls are lost.
 - A resumed worker produces **two records** with cumulative transcripts; `report --by issue`
   counts both (27 records for 21 issues).
@@ -307,54 +331,69 @@ The four sessions that dispatched workers (snapshot on 2026-12-15; session D was
 | feat | #788 (#796, `6781c0783`), #790 (#795, `ba514b0f6`), #730 (#767, `6e165b216`), #712 (#738, `fedc04d63`) |
 | refactor | #578 (#606, `b917f7d76`), #579 (#602, `a172ab9cc`), #575 (#601, `aab50da12`) |
 
-13 issues × 2 profiles = 26 runs. Cells have n = 2 to 4; the `chore` cell has only two eligible
-issues. Report every cell and do not generalize from it.
+13 issues × 3 arms = 39 runs. Cells have n = 2 to 4; the `chore` cell has only two eligible
+issues. Report every cell and do not generalize from it. None of the 13 issue bodies has a
+`## Done contract` heading or a `Request type:` line (checked 2026-12-15); the commands below still
+stop if one appears later.
 
-**Profiles:**
+**Arms.** The long-cycle profile runs on Opus while the current profile mostly runs on Sonnet or
+Haiku, so model tier and cycle length would be confounded with two arms. A third arm runs the
+current profile on Opus: `current` vs `current-opus` isolates the model, `current-opus` vs `long`
+isolates the cycle. Without the third arm, cost and quality differences cannot be attributed to the
+cycle alone.
 
-| | Current | Long-cycle |
-|---|---|---|
-| Prompt | `dispatch-prompt.ts --role worker` | `--role worker --whole-outcome` (#789), issue body with `Request type: whole-outcome` and a Done contract |
-| Model | `worker-policy.ts model` output | `opus` for every run (what `workerModel` does) |
-| Budget | `fix` 5 iterations, `maxTurns: 120` | `Budget: 100 turns, 4 h`, no iteration count; `maxTurns: 120` still applies |
-| Tests | scoped tests, then the full suite | unchanged: not a knob yet (known gap) |
-| Asking | `BLOCKED_WAITING` only | `Decisions:` with `QUESTION:` lines, continuing on the safest assumption |
+| | `current` | `current-opus` | `long` |
+|---|---|---|---|
+| Prompt | `dispatch-prompt.ts --role worker` | same as `current` | `--role worker --whole-outcome` (#789), issue body with `Request type: whole-outcome` and a Done contract |
+| Model | `worker-policy.ts model` output | `opus` | `opus` (what `workerModel` does) |
+| Budget | `fix` 5 iterations, `maxTurns: 120` | same as `current` | `Budget: 100 turns, 4 h`, no iteration count; `maxTurns: 120` still applies |
+| Tests | scoped tests, then the full suite | same | unchanged: not a knob yet (known gap) |
+| Asking | `BLOCKED_WAITING` only | same | `Decisions:` with `QUESTION:` lines, continuing on the safest assumption |
 
-The invariants are the same in both: terminal status, `Tested: <sha>` before `GREEN`, push and PR
-gated by the hook, serialized merge.
+The invariants are the same in all arms: terminal status, `Tested: <sha>` before `GREEN`, push and
+PR gated by the hook, serialized merge.
 
-**Commands**, in a dedicated clone of the repository, never the main checkout, so replays do not
-touch real branches or issues. `$ROOT` is that clone and `$N`, `$MERGE` come from the sample table:
+**Prerequisites.** Use a dedicated clone of the repository (`$ROOT`), never the main checkout, so
+replays do not touch real branches or issues. `.claude/` is ignored by git, so a fresh clone has no
+`.claude/vetor/module-test-map.md`: run `/vetor:install` in the clone, or copy the map from an
+installed checkout, before `dispatch-prompt.ts`. `$VETOR` is a checkout of the Vetor version under
+test (current `master`); its scripts generate the prompts, because the old bases predate
+`--whole-outcome`. `$N` and `$MERGE` come from the sample table.
 
 ```bash
 cd "$ROOT"
 git branch "replay/base-$N" "$MERGE^1"
 mkdir -p replay
 gh issue view "$N" --json number,title,body | jq '[.]' > "replay/$N.current.json"
+cp "replay/$N.current.json" "replay/$N.current-opus.json"
+# Stop if the issue already carries a contract: edit it by hand instead of appending a second one.
+jq -e '.[0].body | test("(?m)^(## Done contract|Request type:)")' "replay/$N.current.json" \
+  && { echo "issue #$N already has a Done contract or Request type line"; exit 1; }
 jq --arg n "$N" '[.[0] | .body = "Request type: whole-outcome\n\n" + .body +
   "\n\n## Done contract\nGoal: the acceptance criteria of issue #" + $n +
   " hold and the full suite passes\nEvidence: deno task test output ; the commands named in the" +
   " acceptance criteria\nBudget: 100 turns, 4 h\n"]' "replay/$N.current.json" > "replay/$N.long.json"
 
-for P in current long; do
+for P in current current-opus long; do
   extra=""; [ "$P" = long ] && extra="--whole-outcome"
-  deno run -A scripts/dispatch-prompt.ts --role worker $extra --issue "$N" \
+  deno run -A "$VETOR/scripts/dispatch-prompt.ts" --role worker $extra --issue "$N" \
     --issue-json "replay/$N.$P.json" --branch "replay/$N-$P" --base "replay/base-$N" \
     --status-file "$ROOT/.claude/vetor/status/replay-$N-$P.md" \
     --module-test-map "$ROOT/.claude/vetor/module-test-map.md" > "replay/$N.$P.prompt.md"
 done
-deno run -A scripts/worker-policy.ts model '{"group":[{"type":"<type>","modules":1,"visual":false}]}'
+deno run -A "$VETOR/scripts/worker-policy.ts" model '{"group":[{"type":"<type>","modules":1,"visual":false}]}'
 ```
 
 The harness creates the worker's worktree from the clone's `HEAD`, so before each dispatch run
-`git checkout --detach "replay/base-$N"`, and dispatch one run at a time per base:
+`git checkout --detach "replay/base-$N"`, and dispatch one run at a time per base, from a
+coordinator session started in `$ROOT`:
 
 ```javascript
 Agent({
-  description: "Replay #<N> (<current|long>)",
+  description: "Replay #<N> (<current|current-opus|long>)",
   prompt: "<contents of replay/<N>.<P>.prompt.md>",
   subagent_type: "vetor:issue-worker",
-  model: "<current: the worker-policy model | long: opus>",
+  model: "<current: the worker-policy model | current-opus, long: opus>",
   isolation: "worktree",
   run_in_background: true
 })
@@ -363,6 +402,12 @@ Agent({
 The whole-outcome check of `dispatch-prompt.ts` exits 1 when the Done contract is incomplete; fix
 the body, do not dispatch the run without it.
 
+**Where the transcripts land.** Claude Code writes a subagent transcript under the projects
+directory of the session that dispatched it: in the Claude Code config directory,
+`projects/<$ROOT with every / replaced by ->/<session id>/subagents/agent-<id>.jsonl`, next to an
+`agent-<id>.meta.json` whose `description` carries the issue and the arm. Other harnesses keep
+transcripts elsewhere; record the path per run.
+
 **After each run** (replays cannot be pushed, so "pass at ship" is measured locally):
 
 1. `bash scripts/vetor-checks.sh verify-status` from the worktree: terminal status.
@@ -370,25 +415,31 @@ the body, do not dispatch the run without it.
    `deno task test`. A run passes only if the original PR's tests pass on its result.
 3. Local `vetor:code-review` on `git diff "replay/base-$N"...HEAD`: count blockers and
    high-confidence warnings.
-4. `deno run -A scripts/worker-metrics.ts record --branch "replay/$N-$P" --profile "$P"`, and
-   `transcript-stats.ts` for tool calls until B6 is fixed. Count `BLOCKED_WAITING` and `QUESTION:`
+4. `deno run -A "$VETOR/scripts/worker-metrics.ts" record --branch "replay/$N-$P" --profile "$P"
+   --transcript <that agent-<id>.jsonl>`. Until B6 is fixed, also run
+   `deno run --allow-read "$VETOR/docs/investigations/vetor-overhead-and-cycle-length/transcript-stats.ts" <that projects directory>`;
+   its `arm` field reads the arm from the description. Count `BLOCKED_WAITING` and `QUESTION:`
    lines as interventions.
 
-**Decision rule** (from the issue, unchanged): adopt the long-cycle profile for a type only if it
+**Decision rule** (from the issue, unchanged, applies to Part A only): adopt the long-cycle profile for a type only if it
 matches or improves the pass rate and review findings with no more interventions, at a cost the
 maintainer accepts. If the data shows no difference, keep the current profile.
 
 ### Go/no-go, split into reviewable PRs
 
+The Part B rows (1–3 and 5–8) rest on the B measurements above and on the issue's rule for overhead
+cuts (material measured cost, protected failure still covered by a test or deterministic check).
+They do not use the Part A rule (adopt if equal or better at ship), which governs rows 4 and 9 only.
+
 | # | Change | Verdict | Why |
 |---|---|---|---|
 | 1 | Fix `worker-metrics.ts`: count tool calls by unique id, dedupe resumed records | **Go**, first | Part A depends on correct counts (B6) |
-| 2 | One script call to write the status and run `verify-status`; skip the inaugural write when the coordinator already created the file | **Go** | ~21% of worker turns are ceremony-only (B2); invariants stay covered by `verify-status` and its tests |
+| 2 | One script call to write the status and run `verify-status`; skip the inaugural write when the coordinator already created the file | **Go** | Median 20.8% of worker turns are ceremony-only (B2); invariants stay covered by `verify-status` and its tests |
 | 3 | Drop the duplicated issue body in whole-outcome prompts | **Go** | Measured duplication, small change (B5) |
 | 4 | Run Part A with the protocol above | **Go**, after PR 1 | Baseline exists; the replay is the missing evidence |
 | 5 | Worker tool allowlist trim | **No-go until measured** | Harness share is inferred, not isolated (B1) |
 | 6 | Coordinator context reduction | **No-go until measured** by phase | Largest token cost, but its composition is unknown (B4) |
-| 7 | Hook changes | **No-go** | 0.7% of active time (B3) |
+| 7 | Hook changes | **No-go** | About 0.7% of active time, an estimate (B3) |
 | 8 | Literal duplication cleanup | **No-go** | Under ~100 tokens per pair (B5) |
 | 9 | Full-suite-at-milestones and other long-cycle knobs | **No-go until Part A** shows a difference | Decision rule |
 
@@ -396,5 +447,6 @@ maintainer accepts. If the data shows no difference, keep the current profile.
 
 Ship PR 1, then run Part A (PR 4) with the protocol above; ship PRs 2 and 3 in parallel because
 they do not change the profile under test. Treat the coordinator context (B4) as the next thing to
-measure: it is the largest cost found, larger than all workers combined in the same sessions,
-while hooks and duplication are not material.
+measure: it is the largest cost found (157 M cached tokens against 79.8 M for the 38 sampled
+workers, *ad hoc*, and the sessions include non-dispatch work), while hooks and duplication are not
+material by the estimates above.

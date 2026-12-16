@@ -137,9 +137,12 @@ if (import.meta.main) {
       if (meta.agentType !== agentType || meta.finished !== true) continue;
       const transcript = Deno.readTextFileSync(`${sub}/${e.name.replace(".meta.json", ".jsonl")}`);
       const issue = String(meta.description ?? "").match(/#(\d+)/)?.[1];
+      // Replay arm of the Part A protocol ("Replay #N (<arm>)"); null for regular workers.
+      const arm = String(meta.description ?? "").match(/\((current|current-opus|long)\)/)?.[1];
       const s = summarize(transcript);
       rows.push({
         issue: issue ? Number(issue) : null,
+        arm: arm ?? null,
         requestedModel: meta.model ?? null,
         ...s,
       });

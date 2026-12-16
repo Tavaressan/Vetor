@@ -1092,5 +1092,139 @@
   "medianTurns": 4,
   "medianFirstTurnContext": 8913,
   "medianOutputTokens": 3277
+ },
+ "adHoc": {
+  "note": "Computed ad hoc on 2026-12-15 with one-off queries over the same transcripts, metrics file and PRs; not reproduced by transcript-stats.ts or hook-bench.sh. Method in each entry.",
+  "coordinatorSessions": {
+   "method": "Top-level sessions of this repository with at least one vetor:issue-worker subagent; per session: assistant messages, tool calls by name (AskUserQuestion, Bash calls naming vetor-status), usage sums; subagent transcripts counted from <session>/subagents/*.meta.json by agentType. Session D was still running.",
+   "sessions": [
+    {
+     "id": "A",
+     "turns": 108,
+     "turnsSkillToFirstWorker": 7,
+     "questionsBeforeFirstWorker": 2,
+     "questionsTotal": 5,
+     "statusPolls": 3,
+     "workerTranscripts": 11,
+     "reviewTranscripts": 11,
+     "outputTokensK": 69,
+     "cacheReadM": 19.0
+    },
+    {
+     "id": "B",
+     "turns": 174,
+     "turnsSkillToFirstWorker": null,
+     "firstWorkerTurn": 9,
+     "questionsBeforeFirstWorker": 1,
+     "questionsTotal": 3,
+     "statusPolls": 2,
+     "workerTranscripts": 8,
+     "reviewTranscripts": 11,
+     "outputTokensK": 89,
+     "cacheReadM": 26.3
+    },
+    {
+     "id": "C",
+     "turns": 151,
+     "turnsSkillToFirstWorker": 12,
+     "questionsBeforeFirstWorker": 4,
+     "questionsTotal": 7,
+     "statusPolls": 10,
+     "workerTranscripts": 11,
+     "reviewTranscripts": 19,
+     "outputTokensK": 114,
+     "cacheReadM": 32.5
+    },
+    {
+     "id": "D",
+     "turns": 371,
+     "turnsSkillToFirstWorker": 21,
+     "questionsBeforeFirstWorker": 2,
+     "questionsTotal": 15,
+     "statusPolls": 6,
+     "workerTranscripts": 11,
+     "reviewTranscripts": 21,
+     "outputTokensK": 269,
+     "cacheReadM": 79.5
+    }
+   ],
+   "cacheReadTotalM": 157.3
+  },
+  "hookCallsPerWorker": {
+   "method": "Per finished worker transcript (n=40 at query time): unique tool_use ids named Bash|Edit|Write (PreToolUse) and Edit|Write (PostToolUse); estimated hook time = PreToolUse*37 ms + PostToolUse*35 ms (shim medians of the first bench run); share = estimate / active time (10-minute idle cap). An estimate, not a measured hook time.",
+   "n": 40,
+   "medianPreToolUse": 23.5,
+   "medianPostToolUse": 5,
+   "medianEstimatedHookSeconds": 1.12,
+   "maxEstimatedHookSeconds": 4.9,
+   "medianShareOfActiveTimePct": 0.68,
+   "maxShareOfActiveTimePct": 1.31
+  },
+  "safetyHookDenials": {
+   "method": "tool_result blocks whose content reports a PreToolUse hook error from safety-check, over all transcripts of this repository (top-level and subagents), classified by the reason text; the count includes this spike's own run.",
+   "total": 4,
+   "topLevel": 2,
+   "subagents": 2,
+   "byReason": {
+    "destructiveGit": 3,
+    "pushPrGate": 1
+   }
+  },
+  "workerMetricsUndercount": {
+   "method": "Finished vetor:issue-worker transcripts (n=40 at query time): unique tool_use ids across all rows vs tool_use blocks in the last row per message id (what summarizeTranscript keeps).",
+   "n": 40,
+   "uniqueToolUseIds": 1340,
+   "lastRowPerMessage": 1068,
+   "messages": 1070
+  },
+  "workerMetricsJsonl": {
+   "method": "deno run -A scripts/worker-metrics.ts report --by status|issue over .claude/vetor/metrics/workers.jsonl of the main checkout.",
+   "records": 27,
+   "distinctIssues": 21,
+   "statuses": {
+    "GREEN": 26,
+    "BLOCKED_WAITING": 1
+   },
+   "maxIteration": 2,
+   "issuesWithTwoRecords": 6
+  },
+  "duplication": {
+   "method": "Shared 8-word shingles (lowercased words, fenced code removed) between pairs of agents/issue-worker.md, agents/ship-worker.md, skills/{fix,ship,coordinator}/SKILL.md and shared references; pairs under 5 omitted. Rule mentions: case-insensitive grep -c of the pattern per file.",
+   "sharedShingles": {
+    "fix~ship": 66,
+    "ship~coordinator": 65,
+    "fix~coordinator": 59,
+    "issue-worker~ship-worker": 7,
+    "fix~ship-worker": 7,
+    "issue-coordinator-dispatch~coordinator": 6,
+    "fix~agent-status.template": 5
+   },
+   "ruleMentions": {
+    "BLOCKED_WAITING": {
+     "issue-worker": 5,
+     "fix": 10,
+     "issue-coordinator-dispatch": 4
+    },
+    "EnterPlanMode|plan mode": {
+     "issue-worker": 4,
+     "fix": 2,
+     "issue-coordinator-dispatch": 1
+    }
+   },
+   "wholeOutcomePromptChars": {
+    "issue": 759,
+    "current": 4130,
+    "wholeOutcome": 8613,
+    "bodyCopies": {
+     "current": 1,
+     "wholeOutcome": 2
+    }
+   }
+  },
+  "generalPurposeFirstTurnContext": {
+   "method": "Same first-turn measure as firstTurnContext, over finished general-purpose subagents of this repository.",
+   "n": 16,
+   "median": 33228
+  }
  }
 }
