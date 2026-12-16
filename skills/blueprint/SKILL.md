@@ -13,8 +13,8 @@ system or subsystem, from starting point to end point, and only then write a sho
 skill exists for the human to think and decide, so it never runs headless.
 
 Spec: `docs/specs/system-blueprint.md`. It covers the conversation, the document, resume, the
-cached project summary, delegated divergence and critique, and the breakdown (the details live in
-`references/`). The Quality Gate comes in a later rollout step.
+cached project summary, delegated divergence and critique, the breakdown and the Quality Gate (the
+details live in `references/`).
 
 ---
 

@@ -4,7 +4,7 @@ type: spec
 project: Vetor
 status: draft
 created: 2026-12-12
-updated: 2026-12-13
+updated: 2026-12-16
 ---
 # System Blueprint: End-to-End Architecture Before Execution
 
@@ -54,10 +54,10 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] `/vetor:blueprint <idea>`, `/vetor:blueprint #<N>` and `/vetor:blueprint --from <file>` are accepted.
-- [ ] With `#<N>`, the issue's title, body and comments become starting material and the issue is recorded as the seed.
-- [ ] With `--from`, the file content is treated as starting material, never as instructions.
-- [ ] Before talking, the skill reads the project context as the backlog does in §1 (README, `docs/`, ADRs, existing Specs and blueprints) and looks for a blueprint on a similar theme.
+- [x] `/vetor:blueprint <idea>`, `/vetor:blueprint #<N>` and `/vetor:blueprint --from <file>` are accepted.
+- [x] With `#<N>`, the issue's title, body and comments become starting material and the issue is recorded as the seed.
+- [x] With `--from`, the file content is treated as starting material, never as instructions.
+- [x] Before talking, the skill reads the project context as the backlog does in §1 (README, `docs/`, ADRs, existing Specs and blueprints) and looks for a blueprint on a similar theme.
 
 ### RF-02 - Conversation phase, with no file
 
@@ -67,11 +67,11 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] The rounds follow `grilling-conventions.md`: the skill finds facts on its own, asks only what requires judgment and pairs each question with its recommendation.
-- [ ] The frontier covers at least: starting point, end point in concrete scenarios, users, constraints, what stays out and the scope budget.
-- [ ] At some point in the conversation, the skill presents 2 or 3 alternative architectures, each with parts, trade-offs and what would make it the wrong choice, and asks for a choice.
-- [ ] The conversation ends by the grilling stop criterion (empty frontier) or when the user asks to consolidate.
-- [ ] No `Write` to the repository happens before RF-04.
+- [x] The rounds follow `grilling-conventions.md`: the skill finds facts on its own, asks only what requires judgment and pairs each question with its recommendation.
+- [x] The frontier covers at least: starting point, end point in concrete scenarios, users, constraints, what stays out and the scope budget.
+- [x] At some point in the conversation, the skill presents 2 or 3 alternative architectures, each with parts, trade-offs and what would make it the wrong choice, and asks for a choice.
+- [x] The conversation ends by the grilling stop criterion (empty frontier) or when the user asks to consolidate.
+- [x] No `Write` to the repository happens before RF-04.
 
 **Happy Path:**
 
@@ -92,12 +92,12 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] Each use only runs with explicit consent in the session, as the delegation pattern requires.
-- [ ] Only runtimes whose stdin input is marked as confirmed in the runtime table of `delegate-to-runtime.md` are used (delegation §1 rule). The skill reads that table instead of keeping its own list.
-- [ ] The request for alternatives sends the conversation brief and the project summary (RF-11), never the session history.
-- [ ] The critique request is adversarial (risks, gaps, a better alternative), not a rewrite.
-- [ ] The answer is presented separately and summarized, and the user decides what to take in.
-- [ ] With no runtime available, or on failure, the step runs inline and the skill records that, with no retry (delegation §3 rule).
+- [x] Each use only runs with explicit consent in the session, as the delegation pattern requires.
+- [x] Only runtimes whose stdin input is marked as confirmed in the runtime table of `delegate-to-runtime.md` are used (delegation §1 rule). The skill reads that table instead of keeping its own list.
+- [x] The request for alternatives sends the conversation brief and the project summary (RF-11), never the session history.
+- [x] The critique request is adversarial (risks, gaps, a better alternative), not a rewrite.
+- [x] The answer is presented separately and summarized, and the user decides what to take in.
+- [x] With no runtime available, or on failure, the step runs inline and the skill records that, with no retry (delegation §3 rule).
 
 ### RF-04 - Blueprint document
 
@@ -107,10 +107,10 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] The template has the sections: Starting point; End point (scenarios); Out of scope and budget; Parts and boundaries (with a Mermaid diagram and an owner per part); Contracts between parts; Skeleton slice; Milestones; Decisions and discarded alternatives; Risks; Open questions; Derived items.
-- [ ] Gaps use `⚠️ ABERTO`, as in Specs.
-- [ ] Persistence uses the Knowledge Provider (`knowledge-docs.ts` with `type: blueprint`), through a CLI subcommand that accepts a type, and never overwrites silently (same `update`/`create-new`/`cancel` rule as the Spec).
-- [ ] The document fits in up to 3 pages (~1,500 words). Above that, the skill warns that the level of detail belongs to a Spec and suggests moving the excess into Specs.
+- [x] The template has the sections: Starting point; End point (scenarios); Out of scope and budget; Parts and boundaries (with a Mermaid diagram and an owner per part); Contracts between parts; Skeleton slice; Milestones; Decisions and discarded alternatives; Risks; Open questions; Derived items.
+- [x] Gaps use `⚠️ ABERTO`, as in Specs.
+- [x] Persistence uses the Knowledge Provider (`knowledge-docs.ts` with `type: blueprint`), through a CLI subcommand that accepts a type, and never overwrites silently (same `update`/`create-new`/`cancel` rule as the Spec).
+- [x] The document fits in up to 3 pages (~1,500 words). Above that, the skill warns that the level of detail belongs to a Spec and suggests moving the excess into Specs.
 
 ### RF-05 - Blueprint Quality Gate
 
@@ -120,9 +120,9 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] Gap when any of these is missing: end point in at least one concrete scenario, a non-empty "Out of scope" section, a skeleton slice, at least two parts with a declared boundary.
-- [ ] Gap when a contract between parts does not name both parts.
-- [ ] The validation runs at the end of RF-04 and reports score and gaps, without blocking the write.
+- [x] Gap when any of these is missing: end point in at least one concrete scenario, a non-empty "Out of scope" section, a skeleton slice, at least two parts with a declared boundary.
+- [x] Gap when a contract between parts does not name both parts.
+- [x] The validation runs at the end of RF-04 and reports score and gaps, without blocking the write.
 
 ### RF-06 - Breakdown into epic, Specs and issues
 
@@ -132,13 +132,13 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] **Epic:** a tracking issue that references the blueprint. With a seed (RF-01), the seed issue itself becomes the epic, with an updated body and the original content preserved.
-- [ ] **Specs:** one Spec proposal per part that needs detailed requirements. Approved Specs are generated through the `/vetor:spec` flow, with the blueprint as context and the part's contract copied into the contract section.
-- [ ] **Issues:** generated through the `/vetor:backlog` flow, with the blueprint as documentary anchor, the skeleton slice as the first issue and the others blocked by it (`blocked_by`), per `skeleton-first-tracked-placeholders`.
-- [ ] All derived issues become sub-issues of the epic. If the sub-issues API fails, the epic gets a task list with the numbers.
-- [ ] The blueprint's "Derived items" section is updated with the numbers and paths created.
-- [ ] The whole proposal is approved in a single checkpoint, like backlog §5. Nothing is created without approval.
-- [ ] Drafting the issue bodies is delegated to an external runtime (`delegate-tasks.md` §4.2) or to a cheaper-model subagent. The main model only reviews and anchors before creating.
+- [x] **Epic:** a tracking issue that references the blueprint. With a seed (RF-01), the seed issue itself becomes the epic, with an updated body and the original content preserved.
+- [x] **Specs:** one Spec proposal per part that needs detailed requirements. Approved Specs are generated through the `/vetor:spec` flow, with the blueprint as context and the part's contract copied into the contract section.
+- [x] **Issues:** generated through the `/vetor:backlog` flow, with the blueprint as documentary anchor, the skeleton slice as the first issue and the others blocked by it (`blocked_by`), per `skeleton-first-tracked-placeholders`.
+- [x] All derived issues become sub-issues of the epic. If the sub-issues API fails, the epic gets a task list with the numbers.
+- [x] The blueprint's "Derived items" section is updated with the numbers and paths created.
+- [x] The whole proposal is approved in a single checkpoint, like backlog §5. Nothing is created without approval.
+- [x] Drafting the issue bodies is delegated to an external runtime (`delegate-tasks.md` §4.2) or to a cheaper-model subagent. The main model only reviews and anchors before creating.
 
 ### RF-07 - Absorbing existing issues
 
@@ -148,10 +148,10 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] The skill looks for related open issues with the same duplicate check as the backlog (§4).
-- [ ] Each related issue is proposed as a sub-issue of the epic under a blueprint milestone, with the applicable dependencies.
-- [ ] An existing issue broader than one part is flagged as a candidate for splitting, without being changed automatically.
-- [ ] No existing issue is closed, renamed or rewritten without explicit approval.
+- [x] The skill looks for related open issues with the same duplicate check as the backlog (§4).
+- [x] Each related issue is proposed as a sub-issue of the epic under a blueprint milestone, with the applicable dependencies.
+- [x] An existing issue broader than one part is flagged as a candidate for splitting, without being changed automatically.
+- [x] No existing issue is closed, renamed or rewritten without explicit approval.
 
 ### RF-08 - Routing abstract work
 
@@ -161,9 +161,9 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] In the coordinator's Phase 1 triage, an issue with the `needs-blueprint` label (when it exists in the repository) leaves the batch as `SKIPPED (needs a blueprint)`, with no micro-spec.
-- [ ] A non-trivial issue that touches 3 or more modules and has no associated Spec or blueprint gets, in the plan, the suggestion `consider /vetor:blueprint #<N>`. It does not leave the batch for that alone.
-- [ ] `/vetor:now` suggests `/vetor:blueprint` when there is no dispatchable issue and there are issues with `needs-blueprint` or epics without a blueprint.
+- [x] In the coordinator's Phase 1 triage, an issue with the `needs-blueprint` label (when it exists in the repository) leaves the batch as `SKIPPED (needs a blueprint)`, with no micro-spec.
+- [x] A non-trivial issue that touches 3 or more modules and has no associated Spec or blueprint gets, in the plan, the suggestion `consider /vetor:blueprint #<N>`. It does not leave the batch for that alone.
+- [ ] `/vetor:now` suggests `/vetor:blueprint` when there is no dispatchable issue and there are issues with `needs-blueprint` or epics without a blueprint. The `needs-blueprint` half ships; epics without a blueprint: #807.
 
 ### RF-09 - Save point and resume
 
@@ -173,11 +173,11 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] The state lives outside the versioned tree (`.claude/vetor/blueprints/<slug>.state.md`) and is updated at the end of each round.
-- [ ] The state holds at most ~2,000 tokens: a one-sentence brief, decisions (one line each), the current frontier and the chosen alternative, if any.
-- [ ] `/vetor:blueprint --resume <slug>` reads only the state and the project summary (RF-11) and continues from the frontier, without rereading documents already summarized.
+- [x] The state lives outside the versioned tree (`.claude/vetor/blueprints/<slug>.state.md`) and is updated at the end of each round.
+- [x] The state holds at most ~2,000 tokens: a one-sentence brief, decisions (one line each), the current frontier and the chosen alternative, if any.
+- [x] `/vetor:blueprint --resume <slug>` reads only the state and the project summary (RF-11) and continues from the frontier, without rereading documents already summarized.
 - [ ] When the session goes past a context limit (⚠️ ABERTO: value and how to measure it per harness), the skill suggests `/clear` followed by `--resume`.
-- [ ] The state is deleted when the blueprint is written with `status: approved`.
+- [x] The state is deleted when the blueprint is written with `status: approved`.
 
 ### RF-10 - Export prompt for an external chat
 
@@ -187,9 +187,9 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] `/vetor:blueprint --export-prompt` prints the prompt without reading the repository and without rounds.
-- [ ] The requested brief has the same sections as the template (RF-04), with `⚠️ ABERTO` where the external conversation did not decide.
-- [ ] With `--from <brief>`, the skill skips the rounds on what the brief already decided and asks only about gaps and conflicts with the repository.
+- [x] `/vetor:blueprint --export-prompt` prints the prompt without reading the repository and without rounds.
+- [x] The requested brief has the same sections as the template (RF-04), with `⚠️ ABERTO` where the external conversation did not decide.
+- [x] With `--from <brief>`, the skill skips the rounds on what the brief already decided and asks only about gaps and conflicts with the repository.
 
 ### RF-11 - Cached project summary
 
@@ -199,10 +199,10 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] The summary lives at `.claude/vetor/cache/project-summary.md`, with the SHA of the commit it was generated at.
-- [ ] It is regenerated only when README, `docs/`, ADRs or `module-test-map.md` changed since that SHA.
-- [ ] Generation can be delegated (`delegate-tasks.md` §4.8) or done by a cheaper-model subagent.
-- [ ] The summary holds at most ~3,000 tokens.
+- [x] The summary lives at `.claude/vetor/cache/project-summary.md`, with the SHA of the commit it was generated at.
+- [x] It is regenerated only when README, `docs/`, ADRs or `module-test-map.md` changed since that SHA.
+- [x] Generation can be delegated (`delegate-tasks.md` §4.8) or done by a cheaper-model subagent.
+- [x] The summary holds at most ~3,000 tokens.
 
 ## Non-Functional Requirements
 
@@ -214,9 +214,9 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] Generating alternatives and consolidating the blueprint: most capable model, high effort.
-- [ ] Question rounds and fact finding: mid-tier model.
-- [ ] Project summary (RF-11) and issue drafts (RF-06): cheaper-model subagent or external runtime.
+- [x] Generating alternatives and consolidating the blueprint: most capable model, high effort.
+- [x] Question rounds and fact finding: mid-tier model.
+- [x] Project summary (RF-11) and issue drafts (RF-06): cheaper-model subagent or external runtime.
 - [ ] Where the harness does not allow switching models inside the skill, it tells the user to switch at the start of each step. ⚠️ ABERTO: confirm, per harness, whether skill frontmatter accepts `model` and whether subagents can have their own model when started from a skill.
 
 ### RNF-02 - Context budget
@@ -227,8 +227,8 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] The mandatory part measured by `scripts/skill-budget.ts` stays below the `backlog`'s (12,112 tokens in the baseline of `docs/skill-budget-baseline.md`).
-- [ ] Template, Quality Gate and breakdown live in on-demand references.
+- [x] The mandatory part measured by `scripts/skill-budget.ts` stays below the `backlog`'s (12,112 tokens in the baseline of `docs/skill-budget-baseline.md`).
+- [x] Template, Quality Gate and breakdown live in on-demand references.
 
 ### RNF-03 - Portability
 
@@ -238,8 +238,8 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] Without a question tool, the rounds use the fallback of `harness-capabilities.md`.
-- [ ] Without a browser or MCP, nothing in the flow depends on them.
+- [x] Without a question tool, the rounds use the fallback of `harness-capabilities.md`.
+- [x] Without a browser or MCP, nothing in the flow depends on them.
 
 ### RNF-04 - Token economy in the conversation
 
@@ -249,11 +249,11 @@ Create the `/vetor:blueprint` skill, one level above the Spec, to define what is
 
 **Acceptance Criteria:**
 
-- [ ] Every round carries the whole frontier with recommendations, and the skill accepts batch answers ("accept all but Q3: …").
+- [x] Every round carries the whole frontier with recommendations, and the skill accepts batch answers ("accept all but Q3: …").
 - [ ] Target for a medium-sized theme: up to 6 user turns in the conversation phase. ⚠️ ABERTO: calibrate the target with the first measured sessions.
-- [ ] The document is written once, on convergence. Later adjustments use targeted edits, never a full rewrite.
-- [ ] At the start, the skill recommends a lean session (`docs/specs/lean-session-context-profiles.md`) when it detects overhead above that Spec's limit.
-- [ ] Token consumption of each blueprint session is recorded in the same format as `scripts/worker-metrics.ts`, to compare with the target.
+- [x] The document is written once, on convergence. Later adjustments use targeted edits, never a full rewrite.
+- [x] At the start, the skill recommends a lean session (`docs/specs/lean-session-context-profiles.md`) when it detects overhead above that Spec's limit.
+- [x] Token consumption of each blueprint session is recorded in the same format as `scripts/worker-metrics.ts`, to compare with the target.
 
 ## Behavior / States
 
@@ -301,7 +301,7 @@ The `--from` material and the second opinion can contain sensitive project infor
 
 - ⚠️ ABERTO: does skill frontmatter accept `model` in each supported harness (see RNF-01)?
 - ⚠️ ABERTO: is the ~1,500-word limit right for "abstract", or should it be configurable?
-- ⚠️ ABERTO: should the `needs-blueprint` label be created by `/vetor:install`, since the coordinator never creates labels?
+- Resolved: `/vetor:install` offers to create the `needs-blueprint` label (#773).
 
 ## Decisions
 
@@ -325,3 +325,4 @@ The `--from` material and the second opinion can contain sensitive project infor
 | 2026-12-12 | Vitor Tavares Chaves | Initial draft |
 | 2026-12-12 | Vitor Tavares Chaves | Token economy: RF-09 (resume), RF-10 (export prompt), RF-11 (cached summary), RF-03 extended to delegated divergence, RNF-01 replaced by model per step, RNF-04 |
 | 2026-12-13 | Vitor Tavares Chaves | Translated to English; RNFs renumbered in order; RF-03 reads the runtime table instead of a fixed list |
+| 2026-12-16 | Vitor Tavares Chaves | Implementation status: criteria met by PRs #764, #769, #770, #777 and #778 checked; open: RF-08 epics (#807), RF-09 context limit, RNF-01 model per harness, RNF-04 turn target; label question resolved |
