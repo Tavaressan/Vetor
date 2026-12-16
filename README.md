@@ -139,6 +139,17 @@ Ele detecta o runtime do repositório, gera o mapeamento de comandos de teste e 
 
 > Para rodar o `/vetor:coordinator` com dispatch em background é preciso o modo de permissões autônomo — ver [Configuração › Permissões](wiki/Configuracao.md#permissões).
 
+## Lean sessions (context profiles)
+
+Besides skills, the `vetor` CLI (`npx @tavaressan/vetor <command>`) measures and trims what a Claude Code session loads before your first prompt:
+
+| Command | What it does |
+|---------|--------------|
+| `vetor context` | Measures the session's fixed context per source (skills, MCP servers, deferred tools, claude.ai connectors) and recommends a profile |
+| `vetor session --profile <name> [-- <args>]` | Starts Claude Code with only what the profile allows. `--dry-run` shows the command and files without running it |
+
+Built-in profiles: `blueprint` (Vetor only, no MCP servers, for architecture conversations), `dev` (Vetor plus Context7 and Chrome DevTools) and `full` (everything). Custom profiles go in `.claude/vetor/profiles/<name>.json` (project) or `~/.config/vetor/profiles/<name>.json` (user). Details: [`docs/specs/lean-session-context-profiles.md`](docs/specs/lean-session-context-profiles.md).
+
 ## Desenvolvimento e Dogfooding
 
 Ao desenvolver ou testar o Vetor **no próprio repositório** (dogfooding):
@@ -156,6 +167,12 @@ claude --plugin-dir .
 - **Precedência e resolução de conflitos:** A opção de sessão `--plugin-dir` tem precedência sobre o plugin do marketplace de mesmo nome (`vetor`). As skills, subagentes e hooks locais do working tree sobrepõem a versão em cache para aquela sessão, sem conflito de namespace ou necessidade de desinstalar o plugin global.
 - **Recarga em sessão ativa:** Alterações feitas em arquivos de `skills/`, `agents/` ou hooks durante uma sessão não entram em vigor imediatamente se já estiverem em memória. Use `/reload-plugins` no Claude Code para recarregar as definições locais ou reinicie a sessão.
 - **Mais detalhes:** Consulte o guia completo em [Desenvolvimento e Dogfooding](wiki/Desenvolvimento.md).
+
+### Contributing
+
+- **Language:** all new text in this repository (commits, PRs, issues, comments, user-facing messages) is written in English. Existing Portuguese stays until its file is substantially rewritten. See [Desenvolvimento](wiki/Desenvolvimento.md).
+- **Checks before a PR:** `deno task test`, `deno task lint` and `deno task budget --check`.
+- **Releases:** bump `version` in the four plugin manifests and tag `vX.Y.Z`; the CLI package is versioned separately ([release process](wiki/Desenvolvimento.md#processo-de-release)).
 
 ## Documentação
 
