@@ -132,6 +132,12 @@ deno run -A "$SKILL_DIR/../../scripts/repo-map.ts" --module <módulo> \
   vez de gerar outro; gere um novo quando a falha estiver em outro módulo ou em outros arquivos.
 - Script ausente ou erro na geração não interrompe o diagnóstico: siga sem o mapa.
 
+**Reading rule (every harness).**
+
+- Locate first (`<repo_map>`, `grep -n`), then read only the line range (offset/limit, or `sed -n a,bp`) of files over ~200 lines.
+- Do not read again a file you already read and have not changed since.
+- No bulk `cat` of several files or directories; when an output is too large and was saved to a file, search it (`grep`, `tail`) instead of reading it whole.
+
 Depois de resolver os módulos, grave o cache de arquivos tocados conforme
 `touched-files-cache.md` — ele é consumido pelo `code-review` na mesma branch.
 
