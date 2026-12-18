@@ -30,12 +30,17 @@ export function category(name: string, input: Record<string, unknown>): string {
   if (["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name)) return "task_edit";
   if (name !== "Bash") return "other";
   const cmd = String(input.command ?? "");
-  if (/plugins\/cache\/|CLAUDE_PLUGIN_ROOT/.test(cmd) && /\b(cat|sed|head|grep|ls|wc)\b/.test(cmd)) {
+  if (
+    /plugins\/cache\/|CLAUDE_PLUGIN_ROOT/.test(cmd) && /\b(cat|sed|head|grep|ls|wc)\b/.test(cmd)
+  ) {
     return "refread";
   }
   if (cmd.includes("git commit")) return "commit";
   if (/deno task test|deno test|npm (run )?test|vitest|pytest|cargo test/.test(cmd)) return "test";
-  if (/deno task (lint|budget|check|fmt)|deno (lint|fmt|check)|debug-scan|judge-scan|diff --check/.test(cmd)) {
+  if (
+    /deno task (lint|budget|check|fmt)|deno (lint|fmt|check)|debug-scan|judge-scan|diff --check/
+      .test(cmd)
+  ) {
     return "gates";
   }
   if (/\bgit\b|\bgh\b/.test(cmd)) return "git";
@@ -54,6 +59,62 @@ interface Usage {
 function processed(u: Usage): number {
   return (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) +
     (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+}
+
+const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
+
+// Read metrics (#812). A re-read is a Read of a file already read and not touched by
+// Edit/Write/MultiEdit since (a change through Bash is invisible, so it is an upper bound).
+export function readMetrics(jsonl: string) {
+  const reads = new Map<string, { path: string; ranged: boolean; reread: boolean }>();
+  const seen = new Set<string>();
+  const clean = new Set<string>();
+  const m = {
+    readResultTokens: 0,
+    fullReads: 0,
+    rangedReads: 0,
+    unchangedRereads: 0,
+    unchangedRereadTokens: 0,
+    savedOutputReads: 0,
+  };
+  for (const line of jsonl.split("\n")) {
+    if (!line.trim()) continue;
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const content = Array.isArray(row.message?.content) ? row.message.content : [];
+    for (const b of content) {
+      if (b?.type === "tool_use" && !seen.has(b.id)) {
+        seen.add(b.id);
+        const path = String(b.input?.file_path ?? "");
+        if (EDIT_TOOLS.has(b.name)) clean.delete(path);
+        if (b.name !== "Read") continue;
+        const ranged = b.input?.offset !== undefined || b.input?.limit !== undefined;
+        const reread = clean.has(path);
+        clean.add(path);
+        reads.set(b.id, { path, ranged, reread });
+        if (ranged) m.rangedReads++;
+        else m.fullReads++;
+        if (reread) m.unchangedRereads++;
+        if (path.includes("/tool-results/")) m.savedOutputReads++;
+      } else if (b?.type === "tool_result" && reads.has(b.tool_use_id)) {
+        const r = reads.get(b.tool_use_id)!;
+        reads.delete(b.tool_use_id);
+        const text = typeof b.content === "string"
+          ? b.content
+          : (Array.isArray(b.content)
+            ? b.content.map((c: { text?: string }) => c.text ?? "").join("")
+            : "");
+        const tokens = Math.round(text.length / 4);
+        m.readResultTokens += tokens;
+        if (r.reread) m.unchangedRereadTokens += tokens;
+      }
+    }
+  }
+  return m;
 }
 
 function summarize(jsonl: string) {
@@ -76,7 +137,9 @@ function summarize(jsonl: string) {
     usage.set(id, row.message.usage ?? {});
     const blocks = blocksByMessage.get(id) ?? new Map<string, ToolUse>();
     for (const b of Array.isArray(row.message.content) ? row.message.content : []) {
-      if (b?.type === "tool_use") blocks.set(b.id, { id: b.id, name: b.name, input: b.input ?? {} });
+      if (b?.type === "tool_use") {
+        blocks.set(b.id, { id: b.id, name: b.name, input: b.input ?? {} });
+      }
     }
     blocksByMessage.set(id, blocks);
   }
@@ -86,7 +149,9 @@ function summarize(jsonl: string) {
   let ceremonyOnlyTokens = 0;
   let totalTokens = 0;
   for (const id of ids) {
-    const cats = [...(blocksByMessage.get(id)?.values() ?? [])].map((b) => category(b.name, b.input));
+    const cats = [...(blocksByMessage.get(id)?.values() ?? [])].map((b) =>
+      category(b.name, b.input)
+    );
     for (const c of cats) categories[c] = (categories[c] ?? 0) + 1;
     const t = processed(usage.get(id) ?? {});
     totalTokens += t;
@@ -112,6 +177,7 @@ function summarize(jsonl: string) {
     outputTokens: sum("output_tokens"),
     cacheReadTokens: sum("cache_read_input_tokens"),
     activeMinutes: activeMs / 60_000,
+    ...readMetrics(jsonl),
   };
 }
 

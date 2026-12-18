@@ -450,3 +450,26 @@ they do not change the profile under test. Treat the coordinator context (B4) as
 measure: it is the largest cost found (157 M cached tokens against 79.8 M for the 38 sampled
 workers, *ad hoc*, and the sessions include non-dispatch work), while hooks and duplication are not
 material by the estimates above.
+
+## Update: worker read waste (#812, 2026-12-18)
+
+Baseline measured on 2026-12-18 from local transcripts (tokens ≈ characters / 4 of the tool result
+text; "unchanged" only tracks `Edit`/`Write`/`MultiEdit` between two reads, so the re-read figures
+are an upper bound):
+
+| Repo | issue-worker transcripts | All tool results | `Read` results | Re-reads of an unchanged file |
+| --- | ---: | ---: | ---: | ---: |
+| Vetor | 42 | ~802k | ~261k | ~76k (50 calls, 9.5%) |
+| sakura-grove | ~40 | ~717k | ~126k | ~42k (5.9%) |
+
+In Vetor, 26 re-reads were full reads (~59k) and 24 ranged (~17k). The largest case (sakura-grove,
+2026-12-10) was a bulk `cat` of several files whose output exceeded the limit and was then read in
+full from the saved `tool-results/*.txt`, twice (~41k tokens of `Read`, ~20k re-reads).
+
+Change: a harness-agnostic reading rule in `skills/fix/SKILL.md` (locate first, ranged reads for
+files over ~200 lines, no re-reads of unchanged files, no bulk `cat`). `transcript-stats.ts` now
+reports per worker `readResultTokens`, `fullReads`, `rangedReads`, `unchangedRereads`,
+`unchangedRereadTokens` and `savedOutputReads`.
+
+Post-change numbers: pending. Follow-up: rerun `transcript-stats.ts` on the workers dispatched after
+this change, in Vetor and sakura-grove, and append the comparison here.
